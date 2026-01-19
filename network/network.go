@@ -65,3 +65,14 @@ func Load(filename string) (*Network, error) {
 
 	return net, nil
 }
+
+//INFO helper for start and end validation
+
+func (n *Network) HasStation(name string) bool {
+	for _, s := range n.Stations {
+		if s == name {
+			return true
+		}
+	}
+	return false
+}
