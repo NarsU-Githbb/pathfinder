@@ -19,6 +19,8 @@ func main() {
 		os.Exit(1)
 	}
 
+	// INFO check that conditions are met
+
 	if !net.HasStation(userArgs.Start) {
 		fmt.Println("Error: start station not found", userArgs.Start)
 		os.Exit(1)

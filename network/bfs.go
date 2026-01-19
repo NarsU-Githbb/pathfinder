@@ -9,7 +9,7 @@ type Pathfinder interface {
 	) []Path
 }
 
-// BFS implements Pathfinder using Breadth-First Search
+// INFO implement BFS
 type BFS struct{}
 
 func (BFS) Name() string {
