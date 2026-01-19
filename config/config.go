@@ -15,7 +15,7 @@ type Config struct {
 
 func Load() *Config {
 	if len(os.Args) < 5 {
-		fmt.Println("Usage: program <network> <start> <end> <trains>")
+		fmt.Println("Usage: go run . <network> <start> <end> <trains>")
 		os.Exit(1)
 	}
 
@@ -25,7 +25,7 @@ func Load() *Config {
 
 	trains, err := strconv.Atoi(os.Args[4])
 	if err != nil || trains < 1 {
-		fmt.Println("Error: 'trains' must be a positive number")
+		fmt.Println("Error: Number of trains must be a positive number")
 		os.Exit(1)
 	}
 

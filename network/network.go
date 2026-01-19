@@ -29,7 +29,6 @@ func Load(filename string) (*Network, error) {
 
 	for scanner.Scan() {
 		line := scanner.Text()
-
 		line = strings.TrimSpace(line)
 
 		if len(line) == 0 || line[0] == '#' || strings.HasPrefix(line, "stations:") {
