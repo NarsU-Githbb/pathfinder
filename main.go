@@ -98,5 +98,13 @@ func main() {
 		}
 		fmt.Println(strings.Join(line, " "))
 	}
-
+	//INFO upgomming bonus feature
+	/*
+		fmt.Println("\nGenerating visualization...")
+		err = visualization.GenerateStaticHTML(net, bestMoves, start, "visualize.html")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: Failed to generate visualization: %v\n", err)
+		} else {
+			fmt.Println("Visualization saved to 'visualize.html'. Open it in your browser!")
+		}*/
 }
