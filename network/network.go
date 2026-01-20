@@ -62,6 +62,6 @@ func Load(filename string) (*Network, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
-
+fmt.Println(net)
 	return net, nil
 }
