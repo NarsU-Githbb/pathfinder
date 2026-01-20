@@ -1,0 +1,14 @@
+stations:
+start, 0, 0
+end, 10, 10
+
+connections:
+start-a1
+a1-a2
+a2-end
+
+start-b1
+b1-b2
+b2-b3
+b3-b4
+b4-end

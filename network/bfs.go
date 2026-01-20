@@ -1,41 +1,64 @@
 package network
 
-type Pathfinder interface {
-	Name() string
-	FindPaths(
-		net *Network,
-		start string,
-		end string,
-	) []Path
+import (
+	"math"
+	"sort"
+)
+
+// INFO implement BFS and add trains so BFS can decide on efficent path copunt
+type BFS struct {
+	Trains int
 }
 
-// INFO implement BFS
-type BFS struct{}
-
-func (BFS) Name() string {
+func (b BFS) Name() string {
 	return "BFS"
 }
 
-func (BFS) FindPaths(
-	net *Network,
-	start string,
-	end string,
-) []Path {
-
-	path := FindPath(net, start, end)
-	if path == nil {
-		return nil
+// INFO find most efficent set of node disjoint path
+func (b BFS) FindPaths(net *Network, start string, end string) []Path {
+	//INFO find all possible disjointpaths useing greedy approach
+	allPaths := b.findAllDisjointPaths(net, start, end)
+	//INFO if traincount not know, return everything found
+	if b.Trains <= 0 {
+		return allPaths
 	}
-
-	return []Path{path}
+	//INFO select best set of paths
+	return b.filteredBestPaths(allPaths)
 }
 
+// INFO find shortes path and mark nodes as used
+func (b BFS) findAllDisjointPaths(net *Network, start, end string) []Path {
+	var paths []Path
+	//INFO keep track of used stations, not start and end
+	unavaidable := make(map[string]bool)
 
-//INFO BFS, Breadth First Search
+	for {
+		//INFO fin d shortes path in current graph
+		path := b.findShortestPath(net, start, end, unavaidable)
+		if path == nil {
+			//INFO not mor paths
+			break
+		}
+		paths = append(paths, path)
 
-func FindPath(net *Network, start, end string) []string {
+		//INFO mark station in thes path as unavaidable
+		for _, station := range path {
+			if station != start && station != end {
+				unavaidable[station] = true
+			}
+		}
+	}
+	return paths
+}
+
+// INFO bfsearch + respect unavaidable
+func (b BFS) findShortestPath(net *Network, start, end string, unavaidable map[string]bool) []string {
 	queue := []string{start}
-	visited := map[string]bool{start: true}
+	//INFO visited tracks nodes, in this search only!
+	visited := make(map[string]bool)
+	visited[start] = true
+
+	//INFO for reconstruction of path
 	cameFrom := make(map[string]string)
 
 	for len(queue) > 0 {
@@ -45,8 +68,13 @@ func FindPath(net *Network, start, end string) []string {
 		if current == end {
 			break
 		}
-
+		//INFO hey guys, check out the neighbors
 		for _, next := range net.Conns[current] {
+			//INFO skip if node used aka unavaidable
+			if unavaidable[next] {
+				continue
+			}
+			//INFO if already visited
 			if !visited[next] {
 				visited[next] = true
 				cameFrom[next] = current
@@ -54,22 +82,54 @@ func FindPath(net *Network, start, end string) []string {
 			}
 		}
 	}
-
+	//INFO if end not reached
+	if _, reached := visited[end]; !reached {
+		return nil
+	}
+	//INFO reconstructing path backwards
 	path := []string{}
-	cur := end
+	curr := end
+	for curr != start {
+		path = append([]string{curr}, path...)
+		curr = cameFrom[curr]
+	}
+	path = append([]string{start}, path...)
+	return path
+}
 
-	for {
-		path = append([]string{cur}, path...)
-		if cur == start {
+// INFO how many found paths should be used
+func (b BFS) filteredBestPaths(paths []Path) []Path {
+	if len(paths) == 0 {
+		return paths
+	}
+	//INFO sort by leng
+	sort.Slice(paths, func(i, j int) bool {
+		return len(paths[i]) < len(paths[j])
+	})
+	bestNumPaths := 1
+	minTurns := math.MaxInt32
+
+	//INFO try using 1,2,3 top best ones
+	for k := 1; k <= len(paths); k++ {
+		subset := paths[:k]
+
+		//INFO calculate total len without start and end
+		totalLen := 0
+		for _, p := range subset {
+			totalLen += len(p) - 1
+		}
+
+		//INFO formula used tu estimate last trains arrival (Trains + TotalPathLengths) / NumPaths
+		turns := (b.Trains + totalLen) / k
+
+		if turns <= minTurns {
+			minTurns = turns
+			bestNumPaths = k
+		} else {
+			//INFO if adding next path adds more time, stop here
 			break
 		}
-
-		prev, ok := cameFrom[cur]
-		if !ok {
-			//INFO no path found
-			return nil
-		}
-		cur = prev
 	}
-	return path
+
+	return paths[:bestNumPaths]
 }

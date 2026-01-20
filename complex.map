@@ -1,0 +1,18 @@
+stations:
+start, 0, 5
+end, 10, 5
+connections:
+start-top1
+top1-top2
+top2-top3
+top3-end
+
+start-bot1
+bot1-bot2
+bot2-bot3
+bot3-end
+
+start-cross
+cross-end
+top2-cross
+bot2-cross

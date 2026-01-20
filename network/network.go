@@ -4,11 +4,20 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 )
 
+// INFO holds name and coordinates
+type Station struct {
+	Name string
+	X    int
+	Y    int
+}
+
+// INFO updated to map for fast lookup of station data
 type Network struct {
-	Stations []string
+	Stations map[string]*Station
 	Conns    map[string][]string
 }
 
@@ -20,9 +29,12 @@ func Load(filename string) (*Network, error) {
 	defer file.Close()
 
 	net := &Network{
-		Stations: []string{},
+		Stations: make(map[string]*Station),
 		Conns:    make(map[string][]string),
 	}
+
+	//INFO treak used coordinates
+	usedCoordinates := make(map[string]string)
 
 	readStation := true
 	scanner := bufio.NewScanner(file)
@@ -30,35 +42,121 @@ func Load(filename string) (*Network, error) {
 	for scanner.Scan() {
 		line := scanner.Text()
 
-		line = strings.TrimSpace(line)
+		//INFO changed to handle comments first
+		if idx := strings.Index(line, "#"); idx != -1 {
+			line = line[:idx]
+		}
 
-		if len(line) == 0 || line[0] == '#' || strings.HasPrefix(line, "stations:") {
+		line = strings.TrimSpace(line)
+		if len(line) == 0 {
 			continue
 		}
 
-		if strings.HasPrefix(line, "connections:") {
+		//INFO check the headers
+		lowerLine := strings.ToLower(line)
+
+		if strings.HasPrefix(lowerLine, "stations") {
+			readStation = true
+			continue
+		}
+		if strings.HasPrefix(lowerLine, "connections") {
 			readStation = false
 			continue
 		}
 
+		//INFO skipping empty lines
+		if len(line) == 0 {
+			continue
+		}
 		if readStation {
-			cleanLine := strings.ReplaceAll(line, ",", " ,")
-			parts := strings.Fields(strings.ToLower(cleanLine))
-			if len(parts) > 0 {
-				net.Stations = append(net.Stations, parts[0])
+			//INFO parse station name, x, y
+			parts := strings.Split(line, ",")
+			if len(parts) != 3 {
+				return nil, fmt.Errorf("invalid sttation format: %s", line)
 			}
-		} else {
-			cleanLine := strings.ReplaceAll(line, "-", " ")
-			parts := strings.Fields(strings.ToLower(cleanLine))
-			if len(parts) == 2 {
-				from, to := parts[0], parts[1]
+			name := strings.TrimSpace(strings.ToLower(parts[0]))
+			xStr := strings.TrimSpace(parts[1])
+			yStr := strings.TrimSpace(parts[2])
 
-				net.Conns[from] = append(net.Conns[from], to)
-				net.Conns[to] = append(net.Conns[to], from)
+			//INFO validate name of station
+			if name == "" {
+				return nil, fmt.Errorf("empty station name")
 			}
+			if _, exists := net.Stations[name]; exists {
+				return nil, fmt.Errorf("duplicated station name %s", name)
+			}
+			//INFO validade coordinates
+			x, errX := strconv.Atoi(xStr)
+			y, errY := strconv.Atoi(yStr)
+			if errX != nil || errY != nil || x < 0 || y < 0 {
+				return nil, fmt.Errorf("invalit coordinates for %s, must be positive integer", name)
+			}
+			//INFO validate doupple coordinates
+			coorKey := fmt.Sprintf("%d, %d", x, y)
+			if owner, exists := usedCoordinates[coorKey]; exists {
+				return nil, fmt.Errorf("dublicate coordinates: %s and %s @ %s", owner, name, coorKey)
+			}
+			//INFO save station
+			net.Stations[name] = &Station{
+				Name: name,
+				X:    x,
+				Y:    y,
+			}
+			usedCoordinates[coorKey] = name
+		} else {
+			//INFO simple split
+			parts := strings.Split(line, "-")
+
+			var from, to string
+			found := false
+
+			//INFO if split valid
+			if len(parts) == 2 {
+				from = strings.TrimSpace(strings.ToLower(parts[0]))
+				to = strings.TrimSpace(strings.ToLower(parts[1]))
+				if _, ok1 := net.Stations[from]; ok1 {
+					if _, ok2 := net.Stations[to]; ok2 {
+						found = true
+					}
+				}
+			}
+
+			//INFO if simple split failed
+			if !found {
+				//INFO scan for real separator
+				for i := 0; i < len(line); i++ {
+					if line[i] == '-' {
+						//INFO maual split
+						candidateFrom := strings.TrimSpace(strings.ToLower(line[:i]))
+						candidateTo := strings.TrimSpace(strings.ToLower(line[i+1:]))
+
+						//INFO check if both parts are valid
+						_, ok1 := net.Stations[candidateFrom]
+						_, ok2 := net.Stations[candidateTo]
+
+						if ok1 && ok2 {
+							from = candidateFrom
+							to = candidateTo
+							found = true
+							break
+						}
+					}
+				}
+			}
+
+			if !found {
+				return nil, fmt.Errorf("invalid connection format or unknown station: %s", line)
+			}
+
+			if from == to {
+				return nil, fmt.Errorf("station connected to itself: %s", from)
+			}
+
+			//INFO append connection
+			net.Conns[from] = append(net.Conns[from], to)
+			net.Conns[to] = append(net.Conns[to], from)
 		}
 	}
-
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
@@ -66,13 +164,8 @@ func Load(filename string) (*Network, error) {
 	return net, nil
 }
 
-//INFO helper for start and end validation
-
+// INFO helper for start and end validation
 func (n *Network) HasStation(name string) bool {
-	for _, s := range n.Stations {
-		if s == name {
-			return true
-		}
-	}
-	return false
+	_, ok := n.Stations[name]
+	return ok
 }
