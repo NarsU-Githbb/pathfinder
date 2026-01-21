@@ -19,8 +19,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	/* harrin testit */
+
 	//fmt.Println(network.Conns)
-	fmt.Println(network.Stations)
+	//fmt.Println(network.Stations)
 
 	testStart := Point{1, 2}
 	testEnd := Point{4, 7}
@@ -40,6 +42,8 @@ func main() {
 		fmt.Println("No path found.")
 
 	}
+
+	/* harrin testit päättyy */
 }
 
 // HARRIN ALGORITMiN ROMUT
@@ -158,3 +162,5 @@ func (pq *PriorityQueue) Pop() any {
 	*pq = old[0 : n-1]
 	return item
 }
+
+/* Harrin algoritmi päättyy */
