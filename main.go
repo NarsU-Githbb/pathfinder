@@ -1,25 +1,117 @@
 package main
 
 import (
-	"container/heap" // needed for a* algorithm later
 	"fmt"
 	"os"
 	"pathfinder/config"
 	"pathfinder/network"
+	"pathfinder/simulation"
+	"strings"
 )
 
 func main() {
-	// load network path, start station, end station, number of trains to userArgs
-	userArgs := config.Load()
-	// load stations & connections to network struct
-	network, err := network.Load(userArgs.Network)
 
+	//INFO loading cmd line arguments
+	conf := config.Load()
+
+	//INFO loading network map
+	net, err := network.Load(conf.Network)
+	//INFO using os.Stderr
 	if err != nil {
-		fmt.Println(err)
+		fmt.Fprintf(os.Stderr, "Error: %v/n", err)
+		os.Exit(1)
+	}
+	//INFO normalize input
+	start := strings.ToLower(conf.Start)
+	end := strings.ToLower(conf.End)
+
+	//INFO station validity check
+	if !net.HasStation(start) {
+		fmt.Fprintf(os.Stderr, "Error: start station '%s' not found\n", start)
+		os.Exit(1)
+	}
+	if !net.HasStation(end) {
+		fmt.Fprintf(os.Stderr, "Error: end station '%s' not found\n", end)
+		os.Exit(1)
+	}
+	if start == end {
+		fmt.Fprintln(os.Stderr, "Error: start and end station are the same")
 		os.Exit(1)
 	}
 
-	/* harrin testit */
+	// --------------------------------------------------------------DEV osio
+	//INFO define the competition, A*, greedy and bfs
+	contestance := []network.Pathfinder{
+		network.BFS{Trains: conf.Trains},
+		//INFO just uncomment your's when you want to check functionality
+		//networ.AStar{}
+		//network.Greedy{}
+	}
+	var bestMoves [][]simulation.Move
+	//INFO initialize to Max int
+	minTurn := int(^uint(0) >> 1)
+	//DEBUG
+	//winnerName := ""
+	//fmt.Printf("Winner is: %s\n", winnerName)
+
+	//INFO competition loop
+
+	foundAnyPath := false
+
+	for _, algo := range contestance {
+		//INFO check for best path of algorythm
+		paths := algo.FindPaths(net, start, end)
+
+		if len(paths) == 0 {
+			continue
+		}
+		foundAnyPath = true
+
+		//INFO convert to simulation format
+		simPaths := make([]simulation.Path, len(paths))
+		for i, p := range paths {
+			simPaths[i] = simulation.Path(p)
+		}
+
+		//INFO run the simulation in memory to see efficency
+		moves := simulation.Schedule(simPaths, conf.Trains, start, end)
+		turnCount := len(moves)
+
+		//INFO compare to previous best
+		//INFO if lesser turns thats the winner
+		if turnCount > 0 && turnCount < minTurn {
+			minTurn = turnCount
+			bestMoves = moves
+			//DEBUG for bughuntting
+			//winnerName = algo.Name()
+		}
+	}
+	if !foundAnyPath {
+		fmt.Fprintln(os.Stderr, "Error: no path found between start and end stations")
+	}
+
+	//INFO print only winning alogorith moves
+	for _, moves := range bestMoves {
+		line := []string{}
+		for _, m := range moves {
+			line = append(line, fmt.Sprintf("T%d-%s", m.TrainID, m.Station))
+
+		}
+		fmt.Println(strings.Join(line, " "))
+	}
+	//INFO upgomming bonus feature
+	/*
+		fmt.Println("\nGenerating visualization...")
+		err = visualization.GenerateStaticHTML(net, bestMoves, start, "visualize.html")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: Failed to generate visualization: %v\n", err)
+		} else {
+			fmt.Println("Visualization saved to 'visualize.html'. Open it in your browser!")
+		}*/
+
+	// -------------------------------------------- DEV osio
+
+	/* harrin testit
 
 	//fmt.Println(network.Conns)
 	//fmt.Println(network.Stations)
@@ -43,124 +135,6 @@ func main() {
 
 	}
 
-	/* harrin testit päättyy */
+	harrin testit päättyy */
+
 }
-
-// HARRIN ALGORITMiN ROMUT
-
-// need to convert negatives to positive integer for math.Abs in order to avoid using floats (+speed)
-func absolutist(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
-}
-
-/* Return distance using Manhattan heuristics: |x1 - x2| + |y1 - y2| */
-func manhattan(a, b Point) int {
-	return absolutist(a.X-b.X) + absolutist(a.Y-b.Y)
-}
-
-func AStar(start, end Point) []Point {
-	pq := make(PriorityQueue, 0)
-	heap.Init(&pq)
-
-	heap.Push(&pq, &Item{point: start, priority: 0})
-
-	cameFrom := make(map[Point]Point)
-
-	gScore := make(map[Point]int)
-	gScore[start] = 0
-	fmt.Println("aStar")
-	for pq.Len() > 0 {
-		// get the top-item, which also is the lowest lowest fpoint item
-		current := heap.Pop(&pq).(*Item).point
-
-		// if we got to end return best path (found so far) to it
-		if current == end {
-			fmt.Println("curr == end")
-			return makePath(cameFrom, current)
-		}
-
-		neighbors := []Point{{current.X + 1, current.Y}, {current.X - 1, current.Y},
-			{current.X, current.Y + 1}, {current.X, current.Y - 1}}
-
-		for _, next := range neighbors {
-
-			// calculate new g_cost
-			newG := gScore[current] + 1
-
-			if val, ok := gScore[next]; !ok || newG < val {
-				gScore[next] = newG
-				fCost := newG + manhattan(next, end)
-				heap.Push(&pq, &Item{point: next, priority: fCost})
-				cameFrom[next] = current
-			}
-		}
-	}
-	return nil // no path found
-}
-
-func makePath(cameFrom map[Point]Point, current Point) []Point {
-	fmt.Println("makePath")
-	path := []Point{current}
-	for {
-		parent, ok := cameFrom[current]
-		if !ok {
-			break
-		}
-		path = append([]Point{parent}, path...)
-		current = parent
-	}
-	return path
-}
-
-// Point = Station.. add coordinates to network
-type Point struct {
-	//name string
-	X int
-	Y int
-}
-
-// priority queue item
-type Item struct {
-	point    Point
-	priority int // f_cost = cost from start (g) + h
-	index    int
-}
-
-type PriorityQueue []*Item
-
-// (pq PriorityQueue) Is a receiver, needed for the heap package. Makes this a attached method: called with . notation ie. pq.Swap
-func (pq PriorityQueue) Len() int {
-	return len(pq)
-}
-
-func (pq PriorityQueue) Less(i, j int) bool {
-	return pq[i].priority < pq[j].priority
-}
-
-func (pq PriorityQueue) Swap(i, j int) {
-	pq[i], pq[j] = pq[j], pq[i]
-	pq[i].index = i
-	pq[j].index = j
-}
-
-func (pq *PriorityQueue) Push(x any) {
-	n := len(*pq)
-	item := x.(*Item)
-	item.index = n
-	*pq = append(*pq, item)
-}
-
-func (pq *PriorityQueue) Pop() any {
-	old := *pq
-	n := len(old)
-	item := old[n-1]
-	old[n-1] = nil
-	item.index = -1
-	*pq = old[0 : n-1]
-	return item
-}
-
-/* Harrin algoritmi päättyy */
