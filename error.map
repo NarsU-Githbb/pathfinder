@@ -1,0 +1,12 @@
+stations:
+valid_station, 10, 10
+
+valid_station, 20, 20
+
+bad_coords, -5, 5
+
+ghost_station, 10, 10
+
+connections:
+valid_station-bad_coords
+valid_station-imaginary_place

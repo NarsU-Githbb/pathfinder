@@ -1,0 +1,32 @@
+# Project specific files to ignore
+go.mod
+api/
+TASK.md
+
+# System files
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Go build artifacts
+/bin/
+/__pycache__/
+*.exe
+*.test
+*.prof
+
+# Logs
+*.log
+
+# IDE files
+.vscode/
+.idea/
+*.code-workspace
+
+# Temporary files
+tmp/
+temp/
+ 
+# Test files
+TEST*
