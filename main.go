@@ -1,4 +1,3 @@
-
 package main
 
 import (
@@ -6,22 +5,11 @@ import (
 	"os"
 	"pathfinder/config"
 	"pathfinder/network"
-<<<<<<< HEAD
-	"pathfinder/program"
-)
-
-func main() {
-	// load network path, start station, end station, number of trains to userArgs
-	userArgs := config.Load()
-	// load stations & connections to network struct
-	net, err := network.Load(userArgs.Network)
-=======
 	"pathfinder/simulation"
 	"strings"
 )
 
 func main() {
->>>>>>> dev
 
 	//INFO loading cmd line arguments
 	conf := config.Load()
@@ -51,18 +39,6 @@ func main() {
 		os.Exit(1)
 	}
 
-<<<<<<< HEAD
-	//use information in simulation.go
-sim,err := program.moveLogic(net, config)
-
-if err != nil {
-	fmt.Println(err)
-	os.Exit(1)
-}
-
-	fmt.Println(net.Conns)
-	fmt.Println(net.Stations)
-=======
 	//INFO define the competition, A*, greedy and bfs
 	contestance := []network.Pathfinder{
 		network.BFS{Trains: conf.Trains},
@@ -122,6 +98,13 @@ if err != nil {
 		}
 		fmt.Println(strings.Join(line, " "))
 	}
-
->>>>>>> dev
+	//INFO upgomming bonus feature
+	/*
+		fmt.Println("\nGenerating visualization...")
+		err = visualization.GenerateStaticHTML(net, bestMoves, start, "visualize.html")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: Failed to generate visualization: %v\n", err)
+		} else {
+			fmt.Println("Visualization saved to 'visualize.html'. Open it in your browser!")
+		}*/
 }
