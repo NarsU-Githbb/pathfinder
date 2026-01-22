@@ -39,7 +39,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// --------------------------------------------------------------DEV osio
 	//INFO define the competition, A*, greedy and bfs
 	contestance := []network.Pathfinder{
 		network.BFS{Trains: conf.Trains},
