@@ -44,14 +44,15 @@ func main() {
 	contestance := []network.Pathfinder{
 		network.BFS{Trains: conf.Trains},
 		//INFO just uncomment your's when you want to check functionality
-		//networ.AStar{}
+		network.AStar{Trains: conf.Trains},
 		//network.Greedy{}
 	}
 	var bestMoves [][]simulation.Move
 	//INFO initialize to Max int
 	minTurn := int(^uint(0) >> 1)
 	//DEBUG
-	//winnerName := ""
+
+	winnerName := ""
 	//fmt.Printf("Winner is: %s\n", winnerName)
 
 	//INFO competition loop
@@ -83,7 +84,9 @@ func main() {
 			minTurn = turnCount
 			bestMoves = moves
 			//DEBUG for bughuntting
-			//winnerName = algo.Name()
+			winnerName = algo.Name()
+			fmt.Printf("Winner is: %s\n", winnerName)
+
 		}
 	}
 	if !foundAnyPath {
@@ -99,6 +102,7 @@ func main() {
 		}
 		fmt.Println(strings.Join(line, " "))
 	}
+
 	//INFO upgomming bonus feature
 	/*
 		fmt.Println("\nGenerating visualization...")
@@ -108,33 +112,5 @@ func main() {
 		} else {
 			fmt.Println("Visualization saved to 'visualize.html'. Open it in your browser!")
 		}*/
-
-	// -------------------------------------------- DEV osio
-
-	/* harrin testit
-
-	//fmt.Println(network.Conns)
-	//fmt.Println(network.Stations)
-
-	testStart := Point{1, 2}
-	testEnd := Point{4, 7}
-
-	fmt.Println("Test AStar:")
-
-	path := AStar(testStart, testEnd)
-
-	if path != nil {
-		fmt.Printf("Path found. Length: %d steps \n", len(path)-1)
-
-		for _, p := range path {
-			fmt.Printf("(%d, %d) -> ", p.X, p.Y)
-		}
-		fmt.Println("Goal")
-	} else {
-		fmt.Println("No path found.")
-
-	}
-
-	harrin testit päättyy */
 
 }
