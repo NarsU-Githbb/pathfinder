@@ -1,9 +1,14 @@
 package network
 
-import "container/heap" //A heap is a tree with the property that each node is the minimum-valued node in its subtree.
+import (
+	"fmt"
+ "container/heap"
+ ) 
+ 
+ //A heap is a tree with the property that each node is the minimum-valued node in its subtree.
 // Push adds items while Pop removes the highest-priority item from the queue
 
-type Item struct {
+type Unit struct {
 	name string 
 	priority float64 //determines which node to process next
 	index    int
@@ -11,21 +16,21 @@ type Item struct {
 
 // PriorityQueue implements heap.Interface and holds Items.
 // The Go container/heap package will be used to turn this into a min-heap, which means the element with the lowest priority is always processed first.
-type PriorityQueue []*Item
-func (pq PriorityQueue) Len() int           { return len(pq) }
-	func (pq PriorityQueue) Less(i, j int) bool { return pq[i].priority < pq[j].priority } // Min-heap
+type AnotherPriorityQueue []*Unit
+func (pq AnotherPriorityQueue) Len() int           { return len(pq) }
+	func (pq AnotherPriorityQueue) Less(i, j int) bool { return pq[i].priority < pq[j].priority } // Min-heap
 
-	func (pq PriorityQueue) Swap(i, j int)      {
+	func (pq AnotherPriorityQueue) Swap(i, j int)      {
 		 pq[i], pq[j] = pq[j], pq[i]
 		 pq[i].index = i
 		 pq[j].index = j }
 
-		 func (pq *PriorityQueue) Push(x any) {
-			item := x.(*Item)
+		 func (pq *AnotherPriorityQueue) Push(x any) {
+			item := x.(*Unit)
 			*pq = append(*pq, item)
 		}
 		
-		func (pq *PriorityQueue) Pop() any {
+		func (pq *AnotherPriorityQueue) Pop() any {
 			// Step 1: Create a local copy of the PriorityQueue.
 			old := *pq
 			// Step 2: Get the length of the priority queue.
@@ -38,7 +43,21 @@ func (pq PriorityQueue) Len() int           { return len(pq) }
 			return item
 		}
 
+		type AnotherAStar struct {
+			Trains int
+		}
+		
+		func (a AnotherAStar) Name() string {
+			return "(Alternative) A*"
+		}
 
+		func (a AnotherAStar) FindPaths(net *Network, start, end string) []Path {
+			path, err := algorithm(net, start, end)
+			if err != nil {
+				return nil
+			}
+			return []Path{path}
+		}
 // Helper function that deletes negative number if needed
 func abs(x int) int {
 	if x < 0 {
@@ -47,12 +66,12 @@ func abs(x int) int {
 	return x
 }
 
-func heuristic(a, b GridLocation) float64 {
+func heuristic(a, b *Station) float64 {
 	distance := abs(a.X-b.X) + abs(a.Y-b.Y)
 	return float64(distance)
 } //Heuristic Function (only needed for the bonus points as cordinates not needed) 
 
-func algorithm(net *Network, start string, end string) ([]string, error){
+func algorithm(net *Network, start, goal string) ([]string, error){
 	if !net.HasStation(start) || !net.HasStation(goal) {
 		return nil, fmt.Errorf("start or goal station does not exist")
 	}
@@ -62,9 +81,9 @@ func algorithm(net *Network, start string, end string) ([]string, error){
 
 //https://www.redblobgames.com/pathfinding/a-star/introduction.html <--check the visual presentations again
 // Initialize structures
-frontier := &PriorityQueue{} //The frontier holds nodes that are yet to be explored, ordered by their priority (or cost).
+frontier := &AnotherPriorityQueue{} //The frontier holds nodes that are yet to be explored, ordered by their priority (or cost).
 heap.Init(frontier)
-heap.Push(frontier, &Item{name: start, priority: 0})
+heap.Push(frontier, &Unit{name: start, priority: 0})
 
 // came_from: dict[Location, Optional[Location]]
 cameFrom := make(map[string]string)
@@ -79,63 +98,60 @@ costSoFar[start] = 0
 
 //The main loop that needs to be implemented in main
 for frontier.Len() > 0 { 
-	currentNode  := heap.Pop(frontier).(*Item)
-
+	currentNode := heap.Pop(frontier).(*Unit).name
+	for _, nxt := range net.Conns[currentNode] {
+		// Convert next to a string for consistency in the maps.
+		// nxtAsString := fmt.Sprintf("%d,%d", nxt.X, nxt.Y)
+	
+		newCost := costSoFar[currentNode] + 1 // Assuming that cost of moving to a neighbor is 1 (change if not).
+				
+				// If we haven't visited this node yet or we found a cheaper path, update.
+				//!exists = Haven't visited node so far or we’ve found a cheaper way to get to that node, so we update it.
+				
+				//if _, exists := costSoFar[nxtAsString]; !exists || newCost < costSoFar[nxtAsString] {
+				//	costSoFar[nxtAsString] = newCost
+				//	priority := newCost + heuristic(nxt, goal)
+				//	heap.Push(frontier, &Item{name: nextStr, priority: priority})
+				//	cameFrom[nxtAsString] = currentLoc
+				//}
+			//}
+			oldCost, visited := costSoFar[nxt]
+				if !visited || newCost < oldCost {
+					costSoFar[nxt] = newCost
+	
+					priority := newCost +
+						heuristic(net.Stations[nxt], net.Stations[goal])
+	
+					heap.Push(frontier, &Unit{
+						name:     nxt,
+						priority: priority,
+					})
+	
+					cameFrom[nxt] = currentNode
+				}
+			}
     if currentNode == goal {
         break
     }
 
 
 }
-
-for _, nxt := range net.Conns[current] {
-	// Convert next to a string for consistency in the maps.
-	// nxtAsString := fmt.Sprintf("%d,%d", nxt.X, nxt.Y)
-
-	newCost := costSoFar[current] + 1 // Assuming that cost of moving to a neighbor is 1 (change if not).
-			
-			// If we haven't visited this node yet or we found a cheaper path, update.
-			//!exists = Haven't visited node so far or we’ve found a cheaper way to get to that node, so we update it.
-			
-			//if _, exists := costSoFar[nxtAsString]; !exists || newCost < costSoFar[nxtAsString] {
-			//	costSoFar[nxtAsString] = newCost
-			//	priority := newCost + heuristic(nxt, goal)
-			//	heap.Push(frontier, &Item{name: nextStr, priority: priority})
-			//	cameFrom[nxtAsString] = currentLoc
-			//}
-		//}
-		oldCost, visited := costSoFar[next]
-			if !visited || newCost < oldCost {
-				costSoFar[next] = newCost
-
-				priority := newCost +
-					heuristic(net.Stations[next], net.Stations[goal])
-
-				heap.Push(frontier, &Item{
-					name:     next,
-					priority: priority,
-				})
-
-				cameFrom[next] = current
-			}
-		}
-	
-
+var path []string
 	if _, ok := cameFrom[goal]; !ok {
 		return nil, fmt.Errorf("no path found from %s to %s", start, goal)
 	}
-
+	
 	for cur := goal; cur != ""; cur = cameFrom[cur] {
 		path = append([]string{cur}, path...)
 	}
 
-	return path, nil
+	return path,nil
 }
 
-func main() {
-	nowAt := GridLocation//{item.name} <--needs to overwrite at every turn
-	goal := GridLocation//{item.name}
-	}
+//func main() {
+//	nowAt := GridLocation//{item.name} <--needs to overwrite at every turn
+//	goal := GridLocation//{item.name}
+//	}
 
 //tasks still needed:
 
