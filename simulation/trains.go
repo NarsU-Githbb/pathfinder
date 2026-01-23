@@ -29,11 +29,28 @@ type Train struct {
 
 // INFO check if train is allowed to move form a station to another(only validation)
 // INFO in current turn based: station occup, head on collision preventation
-func canMove(from string, to string, start string, end string, occupied map[string]int, edgeUsed map[string]bool) bool {
+func canMove(
+	from string,
+	to string,
+	start string,
+	end string,
+	occupied map[string]int,
+	edgeUsed map[string]bool,
+	freeingStations map[string]bool,
+	reserved map[string]bool,
+) bool {
 
 	//INFO occupacy
 	if to != end && to != start {
 		if _, taken := occupied[to]; taken {
+			//INFO only enter ir current train leaves station
+			if !freeingStations[to] {
+				return false
+			}
+		}
+
+		// INFO check if reserved by another train this turn
+		if reserved[to] {
 			return false
 		}
 	}
@@ -88,6 +105,8 @@ func Schedule(paths []Path, trainCount int, start string, end string) [][]Move {
 		//INFO collision traking per turn
 		edgeUsed := make(map[string]bool)
 		planned := make(map[int]string)
+		freeingStations := make(map[string]bool)
+		reserved := make(map[string]bool)
 
 		//INFO planning phase (shortest-path priority + fairness)
 		//INFO order: shortes remaining path first -> waiting trains gain priority
@@ -96,6 +115,7 @@ func Schedule(paths []Path, trainCount int, start string, end string) [][]Move {
 			order[i] = i
 		}
 
+		//INFO closest train first then next
 		sort.Slice(order, func(i, j int) bool {
 			ti := trains[order[i]]
 			tj := trains[order[j]]
@@ -103,10 +123,11 @@ func Schedule(paths []Path, trainCount int, start string, end string) [][]Move {
 			ri := len(ti.Path) - ti.Pos
 			rj := len(tj.Path) - tj.Pos
 
-			pi := ri - ti.Wait
-			pj := rj - tj.Wait
-
-			return pi < pj
+			//INFO first use distance then time
+			if ri != rj {
+				return ri < rj
+			}
+			return ti.Wait > tj.Wait
 		})
 
 		for _, idx := range order {
@@ -119,13 +140,25 @@ func Schedule(paths []Path, trainCount int, start string, end string) [][]Move {
 			from := train.Path[train.Pos]
 			to := train.Path[train.Pos+1]
 
-			if !canMove(from, to, start, end, occupied, edgeUsed) {
+			//INFO pass map
+			if !canMove(from, to, start, end, occupied, edgeUsed, freeingStations, reserved) {
 				train.Wait++
 				continue
 			}
-			//INFO reserving so no other train can use it
+
+			//INFO reserve the move
 			planned[train.ID] = to
 			edgeUsed[from+"->"+to] = true
+
+			//INFO mark a s free
+			if from != start {
+				freeingStations[from] = true
+			}
+
+			// INFO reserve the destination so no one else grabs it this turn
+			if to != end && to != start {
+				reserved[to] = true
+			}
 		}
 
 		//INFO execution phase
@@ -141,7 +174,7 @@ func Schedule(paths []Path, trainCount int, start string, end string) [][]Move {
 
 			currentStation := train.Path[train.Pos]
 
-			//INFO free old station
+			//INFO release old station
 			if currentStation != start {
 				delete(occupied, currentStation)
 			}

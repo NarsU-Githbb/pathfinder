@@ -72,7 +72,7 @@ func Load(filename string) (*Network, error) {
 			//INFO parse station name, x, y
 			parts := strings.Split(line, ",")
 			if len(parts) != 3 {
-				return nil, fmt.Errorf("invalid sttation format: %s", line)
+				return nil, fmt.Errorf("invalid station format: %s", line)
 			}
 			name := strings.TrimSpace(strings.ToLower(parts[0]))
 			xStr := strings.TrimSpace(parts[1])
@@ -89,12 +89,12 @@ func Load(filename string) (*Network, error) {
 			x, errX := strconv.Atoi(xStr)
 			y, errY := strconv.Atoi(yStr)
 			if errX != nil || errY != nil || x < 0 || y < 0 {
-				return nil, fmt.Errorf("invalit coordinates for %s, must be positive integer", name)
+				return nil, fmt.Errorf("invalid coordinates for %s, must be positive integer", name)
 			}
 			//INFO validate doupple coordinates
 			coorKey := fmt.Sprintf("%d, %d", x, y)
 			if owner, exists := usedCoordinates[coorKey]; exists {
-				return nil, fmt.Errorf("dublicate coordinates: %s and %s @ %s", owner, name, coorKey)
+				return nil, fmt.Errorf("duplicate coordinates: %s and %s @ %s", owner, name, coorKey)
 			}
 			//INFO save station
 			net.Stations[name] = &Station{

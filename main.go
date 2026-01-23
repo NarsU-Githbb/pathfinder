@@ -43,14 +43,15 @@ func main() {
 	contestance := []network.Pathfinder{
 		network.BFS{Trains: conf.Trains},
 		//INFO just uncomment your's when you want to check functionality
-		//networ.AStar{}
+		network.AStar{Trains: conf.Trains},
 		//network.Greedy{}
 	}
 	var bestMoves [][]simulation.Move
 	//INFO initialize to Max int
 	minTurn := int(^uint(0) >> 1)
 	//DEBUG
-	//winnerName := ""
+
+	winnerName := ""
 	//fmt.Printf("Winner is: %s\n", winnerName)
 
 	//INFO competition loop
@@ -82,7 +83,9 @@ func main() {
 			minTurn = turnCount
 			bestMoves = moves
 			//DEBUG for bughuntting
-			//winnerName = algo.Name()
+			winnerName = algo.Name()
+			fmt.Printf("Winner is: %s\n", winnerName)
+
 		}
 	}
 	if !foundAnyPath {
@@ -107,4 +110,5 @@ func main() {
 		} else {
 			fmt.Println("Visualization saved to 'visualize.html'. Open it in your browser!")
 		}*/
+
 }
