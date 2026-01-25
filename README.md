@@ -43,6 +43,16 @@ T2-st_pancras
 ```
 __= 3 train movement turns__
 
+## Testing
+We've included the tasks test cases for maps in a shell script for easy testing.
+Run the test with:
+```
+./runTests.sh
+```
+OR if running via windows git bash or the like try:
+```
+bash runTests.sh
+```
 
 ## Error handling
 - Incorrect number of command line arguments
@@ -59,6 +69,7 @@ __= 3 train movement turns__
 - Invalid station names
 
 ## Extras
+- Shell script for easy map testing
 - Enhanced error handling
   - More error descriptions in various different error cases
 - Better than minimum expected performance
