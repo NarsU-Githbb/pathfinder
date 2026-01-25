@@ -19,6 +19,11 @@ func Load() *Config {
 		os.Exit(1)
 	}
 
+	if len(os.Args) > 5 {
+		fmt.Println("Error: too many arguments")
+		os.Exit(1)
+	}
+
 	network := os.Args[1]
 	start := os.Args[2]
 	end := os.Args[3]
