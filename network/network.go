@@ -35,10 +35,8 @@ func Load(filename string) (*Network, error) {
 
 	//INFO treak used coordinates
 	usedCoordinates := make(map[string]string)
-	routes := make(map[string]bool)
 
 	readStation := true
-	stationsHeaderFound := false
 	scanner := bufio.NewScanner(file)
 
 	for scanner.Scan() {
@@ -57,12 +55,11 @@ func Load(filename string) (*Network, error) {
 		//INFO check the headers
 		lowerLine := strings.ToLower(line)
 
-		if strings.HasPrefix(lowerLine, "stations:") {
+		if strings.HasPrefix(lowerLine, "stations") {
 			readStation = true
-			stationsHeaderFound = true
 			continue
 		}
-		if strings.HasPrefix(lowerLine, "connections:") {
+		if strings.HasPrefix(lowerLine, "connections") {
 			readStation = false
 			continue
 		}
@@ -71,8 +68,6 @@ func Load(filename string) (*Network, error) {
 		if len(line) == 0 {
 			continue
 		}
-
-		
 		if readStation {
 			//INFO parse station name, x, y
 			parts := strings.Split(line, ",")
@@ -101,8 +96,6 @@ func Load(filename string) (*Network, error) {
 			if owner, exists := usedCoordinates[coorKey]; exists {
 				return nil, fmt.Errorf("duplicate coordinates: %s and %s @ %s", owner, name, coorKey)
 			}
-
-			
 			//INFO save station
 			net.Stations[name] = &Station{
 				Name: name,
@@ -150,27 +143,14 @@ func Load(filename string) (*Network, error) {
 					}
 				}
 			}
-			
-			
+
 			if !found {
-				
 				return nil, fmt.Errorf("invalid connection format or unknown station: %s", line)
 			}
 
 			if from == to {
 				return nil, fmt.Errorf("station connected to itself: %s", from)
 			}
-			// INFO check that there are not duplicate connections
-routeKey := from + "-" + to
-if from > to {
-    routeKey = to + "-" + from
-}
-if routes[routeKey] {
-    fmt.Fprintln(os.Stderr, "Error")
-    return nil, fmt.Errorf("duplicate route between %s and %s", from, to)
-}
-
-routes[routeKey] = true
 
 			//INFO append connection
 			net.Conns[from] = append(net.Conns[from], to)
@@ -180,14 +160,7 @@ routes[routeKey] = true
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
-	//INFO shows error if stations: is missing
-	if !stationsHeaderFound {
-		return nil, fmt.Errorf("missing 'stations:' section")
-	}
 
-	
-
-fmt.Println(net)
 	return net, nil
 }
 
