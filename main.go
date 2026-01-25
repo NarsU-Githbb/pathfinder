@@ -41,8 +41,8 @@ func main() {
 
 	//INFO define the competition, A*, greedy and bfs
 	contestance := []network.Pathfinder{
-		network.BFS{Trains: conf.Trains},
 		//INFO just uncomment your's when you want to check functionality
+		network.BFS{Trains: conf.Trains},
 		network.AStar{Trains: conf.Trains},
 		//network.Greedy{}
 	}
