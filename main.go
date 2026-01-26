@@ -41,10 +41,10 @@ func main() {
 
 	//INFO define the competition, A*, greedy and bfs
 	contestance := []network.Pathfinder{
-		//INFO just uncomment your's when you want to check functionality
 		network.BFS{Trains: conf.Trains},
+		//INFO just uncomment your's when you want to check functionality
 		network.AStar{Trains: conf.Trains},
-		//network.Greedy{}
+		network.AnotherAStar{Trains: conf.Trains},
 	}
 	var bestMoves [][]simulation.Move
 	//INFO initialize to Max int
@@ -101,7 +101,6 @@ func main() {
 		}
 		fmt.Println(strings.Join(line, " "))
 	}
-
 	//INFO upgomming bonus feature
 	/*
 		fmt.Println("\nGenerating visualization...")
