@@ -39,11 +39,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	//INFO define the competition, A*, greedy and bfs
+	//INFO define the competition, A*, AnotherA* and BFS
 	contestance := []network.Pathfinder{
-		network.BFS{Trains: conf.Trains},
-		//INFO just uncomment your's when you want to check functionality
 		network.AStar{Trains: conf.Trains},
+		network.BFS{Trains: conf.Trains},
 		network.AnotherAStar{Trains: conf.Trains},
 	}
 	var bestMoves [][]simulation.Move

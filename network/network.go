@@ -72,7 +72,6 @@ func Load(filename string) (*Network, error) {
 			continue
 		}
 
-		
 		if readStation {
 			//INFO parse station name, x, y
 			parts := strings.Split(line, ",")
@@ -102,7 +101,6 @@ func Load(filename string) (*Network, error) {
 				return nil, fmt.Errorf("duplicate coordinates: %s and %s @ %s", owner, name, coorKey)
 			}
 
-			
 			//INFO save station
 			net.Stations[name] = &Station{
 				Name: name,
@@ -150,10 +148,9 @@ func Load(filename string) (*Network, error) {
 					}
 				}
 			}
-			
-			
+
 			if !found {
-				
+
 				return nil, fmt.Errorf("invalid connection format or unknown station: %s", line)
 			}
 
@@ -161,16 +158,16 @@ func Load(filename string) (*Network, error) {
 				return nil, fmt.Errorf("station connected to itself: %s", from)
 			}
 			// INFO check that there are not duplicate connections
-routeKey := from + "-" + to
-if from > to {
-    routeKey = to + "-" + from
-}
-if routes[routeKey] {
-    fmt.Fprintln(os.Stderr, "Error")
-    return nil, fmt.Errorf("duplicate route between %s and %s", from, to)
-}
+			routeKey := from + "-" + to
+			if from > to {
+				routeKey = to + "-" + from
+			}
+			if routes[routeKey] {
+				fmt.Fprintln(os.Stderr, "Error")
+				return nil, fmt.Errorf("duplicate route between %s and %s", from, to)
+			}
 
-routes[routeKey] = true
+			routes[routeKey] = true
 
 			//INFO append connection
 			net.Conns[from] = append(net.Conns[from], to)
@@ -185,9 +182,7 @@ routes[routeKey] = true
 		return nil, fmt.Errorf("missing 'stations:' section")
 	}
 
-	
-
-fmt.Println(net)
+	//fmt.Println(net)
 	return net, nil
 }
 
