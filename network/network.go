@@ -32,6 +32,9 @@ func Load(filename string) (*Network, error) {
 		Stations: make(map[string]*Station),
 		Conns:    make(map[string][]string),
 	}
+	
+
+
 
 	//INFO treak used coordinates
 	usedCoordinates := make(map[string]string)
@@ -43,6 +46,7 @@ func Load(filename string) (*Network, error) {
 
 	for scanner.Scan() {
 		line := scanner.Text()
+		
 
 		//INFO changed to handle comments first
 		if idx := strings.Index(line, "#"); idx != -1 {
@@ -107,10 +111,19 @@ func Load(filename string) (*Network, error) {
 				X:    x,
 				Y:    y,
 			}
+			if len(net.Stations) > 10000 {
+				return nil, fmt.Errorf("Max size of network map is 10k stations")
+			}
 			usedCoordinates[coorKey] = name
+
+	
+
 		} else {
 			//INFO simple split
 			parts := strings.Split(line, "-")
+
+			
+						
 
 			var from, to string
 			found := false
