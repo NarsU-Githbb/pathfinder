@@ -71,6 +71,8 @@ func Load(filename string) (*Network, error) {
 			continue
 		}
 
+	
+
 		//INFO skipping empty lines
 		if len(line) == 0 {
 			continue
@@ -80,7 +82,7 @@ func Load(filename string) (*Network, error) {
 			//INFO parse station name, x, y
 			parts := strings.Split(line, ",")
 			if len(parts) != 3 {
-				return nil, fmt.Errorf("invalid station format: %s", line)
+				return nil, fmt.Errorf(" 'connections:' missing or invalid station format: %s", line)
 			}
 			name := strings.TrimSpace(strings.ToLower(parts[0]))
 			xStr := strings.TrimSpace(parts[1])
@@ -175,8 +177,9 @@ func Load(filename string) (*Network, error) {
 			if from > to {
 				routeKey = to + "-" + from
 			}
+		
 			if routes[routeKey] {
-				fmt.Fprintln(os.Stderr, "Error")
+				//fmt.Fprintln(os.Stderr, "Error")
 				return nil, fmt.Errorf("duplicate route between %s and %s", from, to)
 			}
 
@@ -190,10 +193,12 @@ func Load(filename string) (*Network, error) {
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
-	//INFO shows error if stations: is missing
-	if !stationsHeaderFound {
-		return nil, fmt.Errorf("missing 'stations:' section")
-	}
+		//INFO shows error if stations: is missing
+		if !stationsHeaderFound {
+			return nil, fmt.Errorf("missing 'stations:' section")
+		}
+	
+	
 
 	//fmt.Println(net)
 	return net, nil
