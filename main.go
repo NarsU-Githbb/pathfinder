@@ -7,10 +7,11 @@ import (
 	"pathfinder/network"
 	"pathfinder/simulation"
 	"strings"
+	"time"
 )
 
 func main() {
-
+	startTime := time.Now() //
 	//INFO loading cmd line arguments
 	conf := config.Load()
 
@@ -40,10 +41,12 @@ func main() {
 	}
 
 	//INFO define the competition, A*, AnotherA* and BFS
+	//fmt.Print(conf.Trains)
 	contestance := []network.Pathfinder{
-		network.AStar{Trains: conf.Trains},
-		network.BFS{Trains: conf.Trains},
-		network.AnotherAStar{Trains: conf.Trains},
+		//network.BFS{Trains: conf.Trains},
+		//network.AnotherAStar{Trains: conf.Trains},
+		//network.AStar{Trains: conf.Trains, UseHeuristic: true},
+		network.DFS{Trains: conf.Trains},
 	}
 	var bestMoves [][]simulation.Move
 	//INFO initialize to Max int
@@ -72,6 +75,7 @@ func main() {
 			simPaths[i] = simulation.Path(p)
 		}
 
+		//fmt.Print("running algo: ", algo.Name())
 		//INFO run the simulation in memory to see efficency
 		moves := simulation.Schedule(simPaths, conf.Trains, start, end)
 		turnCount := len(moves)
@@ -110,4 +114,7 @@ func main() {
 			fmt.Println("Visualization saved to 'visualize.html'. Open it in your browser!")
 		}*/
 
+	// Added timer for program runtime
+	elapsed := time.Since(startTime)
+	fmt.Fprintf(os.Stderr, "Runtime: %s\n", elapsed)
 }
