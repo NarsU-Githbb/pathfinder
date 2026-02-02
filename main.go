@@ -45,8 +45,8 @@ func main() {
 	contestance := []network.Pathfinder{
 		//network.BFS{Trains: conf.Trains},
 		//network.AnotherAStar{Trains: conf.Trains},
-		//network.AStar{Trains: conf.Trains, UseHeuristic: true},
-		network.DFS{Trains: conf.Trains},
+		network.AStar{Trains: conf.Trains, UseHeuristic: true},
+		//network.DFS{Trains: conf.Trains},
 	}
 	var bestMoves [][]simulation.Move
 	//INFO initialize to Max int
