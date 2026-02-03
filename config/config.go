@@ -8,11 +8,12 @@ import (
 )
 
 type Config struct {
-	Network string
-	Start   string
-	End     string
-	Trains  int
-	Timer   bool
+	Network  string
+	Start    string
+	End      string
+	Trains   int
+	Timer    bool
+	ShowInfo bool // INFO added boolean for info flag
 }
 
 func Load() *Config {
@@ -27,12 +28,21 @@ func Load() *Config {
 	}
 
 	timer := false
+	showInfo := false // INFO initialize variable for info flag
 
-	if len(os.Args) == 6 && strings.ToLower(os.Args[5]) == "-timer" {
-		timer = true
-	} else if len(os.Args) > 5 {
-		fmt.Println("Error: too many arguments")
-		os.Exit(1)
+	// INFO parse optional arguments allowing for both timer and info in any order
+	if len(os.Args) > 5 {
+		for i := 5; i < len(os.Args); i++ {
+			arg := strings.ToLower(os.Args[i])
+			if arg == "-timer" {
+				timer = true
+			} else if arg == "-info" { // INFO check if argument matches info flag
+				showInfo = true
+			} else {
+				fmt.Println("Error: too many arguments")
+				os.Exit(1)
+			}
+		}
 	}
 
 	network := os.Args[1]
@@ -46,11 +56,12 @@ func Load() *Config {
 	}
 
 	return &Config{
-		Network: network,
-		Start:   start,
-		End:     end,
-		Trains:  trains,
-		Timer:   timer,
+		Network:  network,
+		Start:    start,
+		End:      end,
+		Trains:   trains,
+		Timer:    timer,
+		ShowInfo: showInfo, // INFO map the parsed flag to the config struct
 	}
 }
 

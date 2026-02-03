@@ -1,0 +1,2284 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Pathfinder Live</title>
+    <style>
+        /* INFO global body styling for dark theme application */
+        body { 
+            background: #09090b; 
+            margin: 0; 
+            height: 100vh; 
+            display: flex;
+            flex-direction: column; 
+            font-family: 'Segoe UI', monospace;
+            color: #ececec;
+        }
+
+        /* INFO main map container styling */
+        .map-wrapper {
+            flex: 3; 
+            width: 100%;
+            height: 100%; 
+            overflow: hidden; 
+            background: radial-gradient(circle at center, #18181b 0%, #000 100%);
+            border-bottom: 2px solid #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        /* INFO floating legend box positioning */
+        .legend {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(10, 10, 12, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            pointer-events: none;
+            z-index: 100;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        /* INFO legend typography styles */
+        .legend-title { font-weight: bold; margin-bottom: 8px; color: #fff; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+        .legend-item { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; color: #bbb; }
+        .symbol { display: block; width: 16px; flex-shrink: 0; }
+        
+        /* INFO specific legend symbol styles */
+        .sym-line-used { height: 3px; background: #555; }
+        .sym-line-unused { height: 0; border-top: 2px dashed #444; }
+        .sym-dot-used { width: 8px; height: 8px; background: #eee; border-radius: 50%; margin: 0 4px; }
+        .sym-dot-unused { width: 8px; height: 8px; background: #555; border-radius: 50%; margin: 0 4px; }
+        .sym-start { color: #00f2ff; font-weight: bold; }
+        .sym-end { color: #fff; font-weight: bold; }
+
+        /* INFO ensure svg fills the wrapper */
+        svg { width: 100%; height: 100%; display: block; }
+
+        /* INFO basic track styling */
+        path.track {
+            fill: none;
+            stroke-width: 2; 
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            vector-effect: non-scaling-stroke;
+            transition: stroke 0.3s;
+        }
+        /* INFO bright solid stroke for active paths */
+        path.track.used { stroke: #444; stroke-width: 3; }
+        /* INFO brighter dashed stroke for unused paths */
+        path.track.unused { stroke: #444; stroke-dasharray: 4; stroke-width: 1; }
+
+        /* INFO group container for station elements */
+        .station-group { position: relative; z-index: 10; }
+
+        /* INFO base station circle styling */
+        .station {
+            stroke-width: 1;
+            vector-effect: non-scaling-stroke;
+            transition: all 0.2s;
+            cursor: default;
+        }
+
+        /* INFO size classes for active stations */
+        .station.used.major { fill: #eee; stroke: #fff; r: 18; }
+        .station.used.minor { fill: #555; stroke: none; r: 10; }
+        
+        /* INFO solid grey dots for unused stations for visibility */
+        .station.unused { 
+            fill: #555; 
+            stroke: #222; 
+            stroke-width: 1px; 
+            r: 8; 
+        }
+
+        /* INFO hover effects for interactivity */
+        .station:hover { fill: #fff !important; r: 25 !important; }
+        .station:hover + .label { display: block; opacity: 1; }
+
+        /* INFO station label typography */
+        .label {
+            fill: #fff;
+            font-size: 18px; 
+            pointer-events: none;
+            text-anchor: middle;
+            font-weight: 800;
+            text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+        }
+        
+        /* INFO specific color coding for start and end labels */
+        .label.start { fill: #00f2ff; font-size: 42px; text-transform: uppercase; font-weight: 900; }
+        .label.end { fill: #fff; font-size: 42px; text-transform: uppercase; font-weight: 900; }
+        .label.deadend { fill: #ffcc00; font-size: 20px; }
+
+        /* INFO offset classes to positioning labels */
+        .label.top { transform: translateY(-25px); }
+        .label.bottom { transform: translateY(35px); }
+        
+        /* INFO toggle visibility for minor labels */
+        .label.minor { display: none; }
+        .label.major { display: block; }
+
+        /* INFO container for train dot and label animation */
+        .train-wrapper {
+            animation-duration: 10s;
+            animation-timing-function: linear;
+            animation-fill-mode: forwards;
+            animation-iteration-count: infinite;
+        }
+        
+        /* INFO train circle styling */
+        .train-dot {
+            r: 15; 
+            stroke: #fff;
+            stroke-width: 2;
+            vector-effect: non-scaling-stroke;
+        }
+
+        /* INFO train identifier text styling */
+        .train-label {
+            font-size: 28px; 
+            fill: #fff;
+            text-anchor: middle;
+            font-weight: 900;
+            stroke: #000;
+            stroke-width: 4px;
+            paint-order: stroke; 
+            pointer-events: none;
+        }
+
+        /* INFO bottom schedule panel container */
+        .schedule-wrapper {
+            flex: 1; 
+            background: #0c0c0e;
+            padding: 15px 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.5);
+        }
+
+        /* INFO single train schedule row */
+        .train-row {
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #222;
+            padding-bottom: 8px;
+            height: 40px; 
+        }
+
+        /* INFO train name and icon styling */
+        .train-title {
+            min-width: 60px;
+            font-weight: bold;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        /* INFO small colored dot indicator */
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+        /* INFO container for the timeline bar */
+        .route-container {
+            display: flex;
+            align-items: center;
+            flex-grow: 1;
+            overflow: hidden; 
+            padding: 0 10px;
+        }
+
+        /* INFO badges for origin and destination */
+        .badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: #222;
+            color: #888;
+            white-space: nowrap;
+            text-transform: uppercase;
+        }
+
+        /* INFO animated boxes for current station stops */
+        .stop-item {
+            font-size: 12px;
+            white-space: nowrap;
+            border-radius: 4px;
+            border: 1px solid transparent;
+            transition: all 0.2s;
+            overflow: hidden; 
+            background: rgba(255,255,255,0.1); 
+            color: #fff;
+            animation-duration: 10s;
+            animation-timing-function: linear;
+            animation-fill-mode: forwards;
+            animation-iteration-count: infinite;
+        }
+
+        /* INFO thin connection line in schedule */
+        .connector { flex-grow: 1; height: 1px; background: #333; margin: 0 10px; }
+
+        /* INFO dynamic keyframe generation loop */
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t5 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 50.00% { transform: translate(500.00px, 1000.00px); } 55.00% { transform: translate(500.00px, 500.00px); } 60.00% { transform: translate(1000.00px, 500.00px); } 63.33% { transform: translate(1000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t5 { 
+                animation-name: anim-t5; 
+                fill: #ffaa00; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-5-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				60.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-0 { animation-name: txt-5-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-5-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				70.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-1 { animation-name: txt-5-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-5-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-2 { animation-name: txt-5-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-5-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				59.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-3 { animation-name: txt-5-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t6 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 50.00% { transform: translate(0.00px, 1000.00px); } 50.00% { transform: translate(0.00px, 1000.00px); } 60.00% { transform: translate(500.00px, 1000.00px); } 65.00% { transform: translate(500.00px, 500.00px); } 70.00% { transform: translate(1000.00px, 500.00px); } 73.33% { transform: translate(1000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t6 { 
+                animation-name: anim-t6; 
+                fill: #00ff99; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-6-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				70.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-0 { animation-name: txt-6-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-6-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				80.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-1 { animation-name: txt-6-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-6-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				59.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-2 { animation-name: txt-6-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-6-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				69.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-3 { animation-name: txt-6-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t10 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 13.33% { transform: translate(0.00px, 1500.00px); } 20.00% { transform: translate(1000.00px, 1500.00px); } 25.00% { transform: translate(1000.00px, 1000.00px); } 30.00% { transform: translate(1500.00px, 1000.00px); } 30.00% { transform: translate(1500.00px, 1000.00px); } 40.00% { transform: translate(2000.00px, 1000.00px); } 50.00% { transform: translate(2000.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t10 { 
+                animation-name: anim-t10; 
+                fill: #ff0055; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-10-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				30.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-0 { animation-name: txt-10-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-10-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				40.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-1 { animation-name: txt-10-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-10-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				19.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-2 { animation-name: txt-10-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-10-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				29.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-3 { animation-name: txt-10-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t14 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 50.00% { transform: translate(0.00px, 1000.00px); } 53.33% { transform: translate(0.00px, 1500.00px); } 60.00% { transform: translate(1000.00px, 1500.00px); } 65.00% { transform: translate(1000.00px, 1000.00px); } 70.00% { transform: translate(1500.00px, 1000.00px); } 70.00% { transform: translate(1500.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t14 { 
+                animation-name: anim-t14; 
+                fill: #00ff99; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-14-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				70.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-14-0 { animation-name: txt-14-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-14-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				80.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-14-1 { animation-name: txt-14-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-14-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				59.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-14-2 { animation-name: txt-14-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-14-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				69.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-14-3 { animation-name: txt-14-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t17 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 13.33% { transform: translate(500.00px, 1000.00px); } 20.00% { transform: translate(500.00px, 0.00px); } 30.00% { transform: translate(1000.00px, 0.00px); } 30.00% { transform: translate(1000.00px, 0.00px); } 40.00% { transform: translate(1500.00px, 0.00px); } 40.00% { transform: translate(1500.00px, 0.00px); } 50.00% { transform: translate(1800.00px, 0.00px); } 50.00% { transform: translate(1800.00px, 0.00px); } 58.33% { transform: translate(1800.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t17 { 
+                animation-name: anim-t17; 
+                fill: #00f2ff; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-17-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				30.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-17-0 { animation-name: txt-17-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-17-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				40.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-17-1 { animation-name: txt-17-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-17-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				19.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-17-2 { animation-name: txt-17-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-17-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				29.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				60.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-17-3 { animation-name: txt-17-3; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-17-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				39.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-17-4 { animation-name: txt-17-4; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-17-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-17-5 { animation-name: txt-17-5; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t18 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 23.33% { transform: translate(500.00px, 1000.00px); } 30.00% { transform: translate(500.00px, 0.00px); } 40.00% { transform: translate(1000.00px, 0.00px); } 40.00% { transform: translate(1000.00px, 0.00px); } 50.00% { transform: translate(1500.00px, 0.00px); } 50.00% { transform: translate(1500.00px, 0.00px); } 60.00% { transform: translate(1800.00px, 0.00px); } 60.00% { transform: translate(1800.00px, 0.00px); } 68.33% { transform: translate(1800.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t18 { 
+                animation-name: anim-t18; 
+                fill: #ff0055; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-18-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				40.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-18-0 { animation-name: txt-18-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-18-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-18-1 { animation-name: txt-18-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-18-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				29.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				60.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-18-2 { animation-name: txt-18-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-18-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				39.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				70.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-18-3 { animation-name: txt-18-3; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-18-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-18-4 { animation-name: txt-18-4; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-18-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				59.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-18-5 { animation-name: txt-18-5; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t1 { 0.00% { transform: translate(0.00px, 1000.00px); } 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(500.00px, 1000.00px); } 15.00% { transform: translate(500.00px, 500.00px); } 20.00% { transform: translate(1000.00px, 500.00px); } 23.33% { transform: translate(1000.00px, 1000.00px); } 30.00% { transform: translate(2000.00px, 1000.00px); } 40.00% { transform: translate(2000.00px, 1000.00px); } 50.00% { transform: translate(2000.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t1 { 
+                animation-name: anim-t1; 
+                fill: #00f2ff; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-1-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				20.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-0 { animation-name: txt-1-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-1-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				30.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-1 { animation-name: txt-1-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-1-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				9.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-2 { animation-name: txt-1-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-1-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				19.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-3 { animation-name: txt-1-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t2 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(500.00px, 1000.00px); } 25.00% { transform: translate(500.00px, 500.00px); } 30.00% { transform: translate(1000.00px, 500.00px); } 33.33% { transform: translate(1000.00px, 1000.00px); } 40.00% { transform: translate(2000.00px, 1000.00px); } 50.00% { transform: translate(2000.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t2 { 
+                animation-name: anim-t2; 
+                fill: #ff0055; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-2-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				30.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-0 { animation-name: txt-2-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-2-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				40.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-1 { animation-name: txt-2-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-2-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				19.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-2 { animation-name: txt-2-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-2-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				29.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-3 { animation-name: txt-2-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t19 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 33.33% { transform: translate(500.00px, 1000.00px); } 40.00% { transform: translate(500.00px, 0.00px); } 50.00% { transform: translate(1000.00px, 0.00px); } 50.00% { transform: translate(1000.00px, 0.00px); } 60.00% { transform: translate(1500.00px, 0.00px); } 60.00% { transform: translate(1500.00px, 0.00px); } 70.00% { transform: translate(1800.00px, 0.00px); } 70.00% { transform: translate(1800.00px, 0.00px); } 78.33% { transform: translate(1800.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t19 { 
+                animation-name: anim-t19; 
+                fill: #ccff00; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-19-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-19-0 { animation-name: txt-19-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-19-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				60.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-19-1 { animation-name: txt-19-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-19-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				39.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				70.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-19-2 { animation-name: txt-19-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-19-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				80.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-19-3 { animation-name: txt-19-3; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-19-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				59.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-19-4 { animation-name: txt-19-4; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-19-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				69.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-19-5 { animation-name: txt-19-5; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t3 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(500.00px, 1000.00px); } 35.00% { transform: translate(500.00px, 500.00px); } 40.00% { transform: translate(1000.00px, 500.00px); } 43.33% { transform: translate(1000.00px, 1000.00px); } 50.00% { transform: translate(2000.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t3 { 
+                animation-name: anim-t3; 
+                fill: #ccff00; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-3-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				40.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-0 { animation-name: txt-3-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-3-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-1 { animation-name: txt-3-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-3-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				29.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-2 { animation-name: txt-3-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-3-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				39.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-3 { animation-name: txt-3-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t9 { 0.00% { transform: translate(0.00px, 1000.00px); } 3.33% { transform: translate(0.00px, 1500.00px); } 10.00% { transform: translate(1000.00px, 1500.00px); } 15.00% { transform: translate(1000.00px, 1000.00px); } 20.00% { transform: translate(1500.00px, 1000.00px); } 20.00% { transform: translate(1500.00px, 1000.00px); } 30.00% { transform: translate(2000.00px, 1000.00px); } 40.00% { transform: translate(2000.00px, 1000.00px); } 50.00% { transform: translate(2000.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t9 { 
+                animation-name: anim-t9; 
+                fill: #00f2ff; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-9-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				20.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-0 { animation-name: txt-9-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-9-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				30.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-1 { animation-name: txt-9-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-9-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				9.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-2 { animation-name: txt-9-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-9-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				19.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-3 { animation-name: txt-9-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t12 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 33.33% { transform: translate(0.00px, 1500.00px); } 40.00% { transform: translate(1000.00px, 1500.00px); } 45.00% { transform: translate(1000.00px, 1000.00px); } 50.00% { transform: translate(1500.00px, 1000.00px); } 50.00% { transform: translate(1500.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t12 { 
+                animation-name: anim-t12; 
+                fill: #bf00ff; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-12-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-12-0 { animation-name: txt-12-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-12-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				60.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-12-1 { animation-name: txt-12-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-12-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				39.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-12-2 { animation-name: txt-12-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-12-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-12-3 { animation-name: txt-12-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t13 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 43.33% { transform: translate(0.00px, 1500.00px); } 50.00% { transform: translate(1000.00px, 1500.00px); } 55.00% { transform: translate(1000.00px, 1000.00px); } 60.00% { transform: translate(1500.00px, 1000.00px); } 60.00% { transform: translate(1500.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t13 { 
+                animation-name: anim-t13; 
+                fill: #ffaa00; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-13-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				60.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-13-0 { animation-name: txt-13-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-13-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				70.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-13-1 { animation-name: txt-13-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-13-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-13-2 { animation-name: txt-13-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-13-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				59.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-13-3 { animation-name: txt-13-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t16 { 0.00% { transform: translate(0.00px, 1000.00px); } 3.33% { transform: translate(500.00px, 1000.00px); } 10.00% { transform: translate(500.00px, 0.00px); } 20.00% { transform: translate(1000.00px, 0.00px); } 20.00% { transform: translate(1000.00px, 0.00px); } 30.00% { transform: translate(1500.00px, 0.00px); } 30.00% { transform: translate(1500.00px, 0.00px); } 40.00% { transform: translate(1800.00px, 0.00px); } 40.00% { transform: translate(1800.00px, 0.00px); } 48.33% { transform: translate(1800.00px, 1000.00px); } 50.00% { transform: translate(2000.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t16 { 
+                animation-name: anim-t16; 
+                fill: #ff00ff; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-16-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				20.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-16-0 { animation-name: txt-16-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-16-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				30.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-16-1 { animation-name: txt-16-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-16-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				9.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				10.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				40.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-16-2 { animation-name: txt-16-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-16-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				19.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				20.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-16-3 { animation-name: txt-16-3; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-16-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				29.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-16-4 { animation-name: txt-16-4; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-16-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				39.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-16-5 { animation-name: txt-16-5; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t20 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 43.33% { transform: translate(500.00px, 1000.00px); } 50.00% { transform: translate(500.00px, 0.00px); } 60.00% { transform: translate(1000.00px, 0.00px); } 60.00% { transform: translate(1000.00px, 0.00px); } 70.00% { transform: translate(1500.00px, 0.00px); } 70.00% { transform: translate(1500.00px, 0.00px); } 80.00% { transform: translate(1800.00px, 0.00px); } 80.00% { transform: translate(1800.00px, 0.00px); } 88.33% { transform: translate(1800.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t20 { 
+                animation-name: anim-t20; 
+                fill: #bf00ff; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-20-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				60.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-20-0 { animation-name: txt-20-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-20-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				70.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-20-1 { animation-name: txt-20-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-20-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				80.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-20-2 { animation-name: txt-20-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-20-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				59.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				90.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-20-3 { animation-name: txt-20-3; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-20-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				69.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-20-4 { animation-name: txt-20-4; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-20-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				79.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-20-5 { animation-name: txt-20-5; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t7 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 50.00% { transform: translate(0.00px, 1000.00px); } 60.00% { transform: translate(0.00px, 1000.00px); } 60.00% { transform: translate(0.00px, 1000.00px); } 70.00% { transform: translate(500.00px, 1000.00px); } 75.00% { transform: translate(500.00px, 500.00px); } 80.00% { transform: translate(1000.00px, 500.00px); } 83.33% { transform: translate(1000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t7 { 
+                animation-name: anim-t7; 
+                fill: #ffcc00; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-7-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				80.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-0 { animation-name: txt-7-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-7-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				90.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-1 { animation-name: txt-7-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-7-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				69.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-2 { animation-name: txt-7-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-7-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				79.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-3 { animation-name: txt-7-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t8 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 50.00% { transform: translate(0.00px, 1000.00px); } 60.00% { transform: translate(0.00px, 1000.00px); } 70.00% { transform: translate(0.00px, 1000.00px); } 70.00% { transform: translate(0.00px, 1000.00px); } 80.00% { transform: translate(500.00px, 1000.00px); } 85.00% { transform: translate(500.00px, 500.00px); } 90.00% { transform: translate(1000.00px, 500.00px); } 93.33% { transform: translate(1000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t8 { 
+                animation-name: anim-t8; 
+                fill: #ff00ff; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-8-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				90.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-0 { animation-name: txt-8-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-8-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				100.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-1 { animation-name: txt-8-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-8-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				79.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				100.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-2 { animation-name: txt-8-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-8-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				89.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				100.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-3 { animation-name: txt-8-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t11 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 23.33% { transform: translate(0.00px, 1500.00px); } 30.00% { transform: translate(1000.00px, 1500.00px); } 35.00% { transform: translate(1000.00px, 1000.00px); } 40.00% { transform: translate(1500.00px, 1000.00px); } 40.00% { transform: translate(1500.00px, 1000.00px); } 50.00% { transform: translate(2000.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t11 { 
+                animation-name: anim-t11; 
+                fill: #ccff00; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-11-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				40.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-11-0 { animation-name: txt-11-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-11-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-11-1 { animation-name: txt-11-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-11-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				29.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				30.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-11-2 { animation-name: txt-11-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-11-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				39.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-11-3 { animation-name: txt-11-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t15 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(0.00px, 1000.00px); } 50.00% { transform: translate(0.00px, 1000.00px); } 60.00% { transform: translate(0.00px, 1000.00px); } 63.33% { transform: translate(0.00px, 1500.00px); } 70.00% { transform: translate(1000.00px, 1500.00px); } 75.00% { transform: translate(1000.00px, 1000.00px); } 80.00% { transform: translate(1500.00px, 1000.00px); } 80.00% { transform: translate(1500.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t15 { 
+                animation-name: anim-t15; 
+                fill: #ffcc00; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-15-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				80.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-15-0 { animation-name: txt-15-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-15-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				90.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-15-1 { animation-name: txt-15-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-15-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				69.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				70.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-15-2 { animation-name: txt-15-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-15-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				79.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				80.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				90.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-15-3 { animation-name: txt-15-3; }
+            
+        
+            
+            /* INFO train specific movement animation */
+            @keyframes anim-t4 { 0.00% { transform: translate(0.00px, 1000.00px); } 10.00% { transform: translate(0.00px, 1000.00px); } 20.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 30.00% { transform: translate(0.00px, 1000.00px); } 40.00% { transform: translate(500.00px, 1000.00px); } 45.00% { transform: translate(500.00px, 500.00px); } 50.00% { transform: translate(1000.00px, 500.00px); } 53.33% { transform: translate(1000.00px, 1000.00px); } 60.00% { transform: translate(2000.00px, 1000.00px); } 70.00% { transform: translate(2000.00px, 1000.00px); } 80.00% { transform: translate(2000.00px, 1000.00px); } 90.00% { transform: translate(2000.00px, 1000.00px); } 100.00% { transform: translate(2000.00px, 1000.00px); } }
+            
+            #t4 { 
+                animation-name: anim-t4; 
+                fill: #bf00ff; 
+            }
+            
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-4-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-0 { animation-name: txt-4-0; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-4-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				60.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-1 { animation-name: txt-4-1; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-4-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				39.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				40.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-2 { animation-name: txt-4-2; }
+            
+                /* INFO schedule text fade animation */
+                @keyframes txt-4-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				60.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				110.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-3 { animation-name: txt-4-3; }
+            
+        
+    </style>
+</head>
+<body>
+    <div class="map-wrapper">
+        <div class="legend">
+            <div class="legend-title">Map Legend</div>
+            <div class="legend-item"><span class="symbol sym-line-used"></span> Active Route</div>
+            <div class="legend-item"><span class="symbol sym-line-unused"></span> Unused Track</div>
+            <div class="legend-item"><span class="symbol sym-start">S</span> Start Station</div>
+            <div class="legend-item"><span class="symbol sym-end">E</span> End Station</div>
+        </div>
+
+        <svg viewBox="-100.00 -100.00 2200.00 1700.00">
+            <g id="tracks">
+                
+                <path class="track used" d="M 1000.00 0.00 L 1000.00 0.00 L 500.00 0.00" />
+                
+                <path class="track used" d="M 1000.00 0.00 L 1500.00 0.00 L 1500.00 0.00" />
+                
+                <path class="track used" d="M 1500.00 0.00 L 1800.00 0.00 L 1800.00 0.00" />
+                
+                <path class="track used" d="M 1800.00 0.00 L 1800.00 1000.00 L 2000.00 1000.00" />
+                
+                <path class="track unused" d="M 500.00 1000.00 L 1500.00 1000.00 L 1500.00 1000.00" />
+                
+                <path class="track used" d="M 500.00 1000.00 L 0.00 1000.00 L 0.00 1000.00" />
+                
+                <path class="track used" d="M 500.00 1000.00 L 500.00 500.00 L 1000.00 500.00" />
+                
+                <path class="track used" d="M 1000.00 1500.00 L 0.00 1500.00 L 0.00 1000.00" />
+                
+                <path class="track used" d="M 1000.00 1500.00 L 1000.00 1000.00 L 1500.00 1000.00" />
+                
+                <path class="track used" d="M 500.00 0.00 L 500.00 1000.00 L 0.00 1000.00" />
+                
+                <path class="track used" d="M 2000.00 1000.00 L 1000.00 1000.00 L 1000.00 500.00" />
+                
+                <path class="track used" d="M 2000.00 1000.00 L 1500.00 1000.00 L 1500.00 1000.00" />
+                
+            </g>
+            
+            <g id="stations">
+                
+                <g class="station-group" transform="translate(0, 1000)">
+                    <circle class="station used major" />
+                    <text class="label major bottom start">start</text>
+                </g>
+                
+                <g class="station-group" transform="translate(2000, 1000)">
+                    <circle class="station used major" />
+                    <text class="label major top end">end</text>
+                </g>
+                
+                <g class="station-group" transform="translate(500, 1000)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">node_a</text>
+                </g>
+                
+                <g class="station-group" transform="translate(1500, 1000)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">node_b</text>
+                </g>
+                
+                <g class="station-group" transform="translate(1500, 0)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">a_trap_3</text>
+                </g>
+                
+                <g class="station-group" transform="translate(1000, 500)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">up_path</text>
+                </g>
+                
+                <g class="station-group" transform="translate(1000, 1500)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">down_path</text>
+                </g>
+                
+                <g class="station-group" transform="translate(500, 0)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">a_trap_1</text>
+                </g>
+                
+                <g class="station-group" transform="translate(1000, 0)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">a_trap_2</text>
+                </g>
+                
+                <g class="station-group" transform="translate(1800, 0)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">a_trap_4</text>
+                </g>
+                
+            </g>
+
+            <g id="trains">
+                
+                <g id="t5" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T5</text>
+                </g>
+                
+                <g id="t6" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T6</text>
+                </g>
+                
+                <g id="t10" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T10</text>
+                </g>
+                
+                <g id="t14" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T14</text>
+                </g>
+                
+                <g id="t17" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T17</text>
+                </g>
+                
+                <g id="t18" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T18</text>
+                </g>
+                
+                <g id="t1" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T1</text>
+                </g>
+                
+                <g id="t2" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T2</text>
+                </g>
+                
+                <g id="t19" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T19</text>
+                </g>
+                
+                <g id="t3" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T3</text>
+                </g>
+                
+                <g id="t9" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T9</text>
+                </g>
+                
+                <g id="t12" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T12</text>
+                </g>
+                
+                <g id="t13" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T13</text>
+                </g>
+                
+                <g id="t16" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T16</text>
+                </g>
+                
+                <g id="t20" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T20</text>
+                </g>
+                
+                <g id="t7" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T7</text>
+                </g>
+                
+                <g id="t8" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T8</text>
+                </g>
+                
+                <g id="t11" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T11</text>
+                </g>
+                
+                <g id="t15" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T15</text>
+                </g>
+                
+                <g id="t4" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T4</text>
+                </g>
+                
+            </g>
+        </svg>
+    </div>
+
+    <div class="schedule-wrapper">
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ffaa00">
+                <div class="dot" style="background: #ffaa00"></div>
+                T5
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-5-0">start</div>
+                
+                    <div class="stop-item txt-5-1">node_a</div>
+                
+                    <div class="stop-item txt-5-2">up_path</div>
+                
+                    <div class="stop-item txt-5-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #00ff99">
+                <div class="dot" style="background: #00ff99"></div>
+                T6
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-6-0">start</div>
+                
+                    <div class="stop-item txt-6-1">node_a</div>
+                
+                    <div class="stop-item txt-6-2">up_path</div>
+                
+                    <div class="stop-item txt-6-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ff0055">
+                <div class="dot" style="background: #ff0055"></div>
+                T10
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-10-0">start</div>
+                
+                    <div class="stop-item txt-10-1">down_path</div>
+                
+                    <div class="stop-item txt-10-2">node_b</div>
+                
+                    <div class="stop-item txt-10-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #00ff99">
+                <div class="dot" style="background: #00ff99"></div>
+                T14
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-14-0">start</div>
+                
+                    <div class="stop-item txt-14-1">down_path</div>
+                
+                    <div class="stop-item txt-14-2">node_b</div>
+                
+                    <div class="stop-item txt-14-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #00f2ff">
+                <div class="dot" style="background: #00f2ff"></div>
+                T17
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-17-0">start</div>
+                
+                    <div class="stop-item txt-17-1">a_trap_1</div>
+                
+                    <div class="stop-item txt-17-2">a_trap_2</div>
+                
+                    <div class="stop-item txt-17-3">a_trap_3</div>
+                
+                    <div class="stop-item txt-17-4">a_trap_4</div>
+                
+                    <div class="stop-item txt-17-5">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ff0055">
+                <div class="dot" style="background: #ff0055"></div>
+                T18
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-18-0">start</div>
+                
+                    <div class="stop-item txt-18-1">a_trap_1</div>
+                
+                    <div class="stop-item txt-18-2">a_trap_2</div>
+                
+                    <div class="stop-item txt-18-3">a_trap_3</div>
+                
+                    <div class="stop-item txt-18-4">a_trap_4</div>
+                
+                    <div class="stop-item txt-18-5">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #00f2ff">
+                <div class="dot" style="background: #00f2ff"></div>
+                T1
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-1-0">start</div>
+                
+                    <div class="stop-item txt-1-1">node_a</div>
+                
+                    <div class="stop-item txt-1-2">up_path</div>
+                
+                    <div class="stop-item txt-1-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ff0055">
+                <div class="dot" style="background: #ff0055"></div>
+                T2
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-2-0">start</div>
+                
+                    <div class="stop-item txt-2-1">node_a</div>
+                
+                    <div class="stop-item txt-2-2">up_path</div>
+                
+                    <div class="stop-item txt-2-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ccff00">
+                <div class="dot" style="background: #ccff00"></div>
+                T19
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-19-0">start</div>
+                
+                    <div class="stop-item txt-19-1">a_trap_1</div>
+                
+                    <div class="stop-item txt-19-2">a_trap_2</div>
+                
+                    <div class="stop-item txt-19-3">a_trap_3</div>
+                
+                    <div class="stop-item txt-19-4">a_trap_4</div>
+                
+                    <div class="stop-item txt-19-5">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ccff00">
+                <div class="dot" style="background: #ccff00"></div>
+                T3
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-3-0">start</div>
+                
+                    <div class="stop-item txt-3-1">node_a</div>
+                
+                    <div class="stop-item txt-3-2">up_path</div>
+                
+                    <div class="stop-item txt-3-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #00f2ff">
+                <div class="dot" style="background: #00f2ff"></div>
+                T9
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-9-0">start</div>
+                
+                    <div class="stop-item txt-9-1">down_path</div>
+                
+                    <div class="stop-item txt-9-2">node_b</div>
+                
+                    <div class="stop-item txt-9-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #bf00ff">
+                <div class="dot" style="background: #bf00ff"></div>
+                T12
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-12-0">start</div>
+                
+                    <div class="stop-item txt-12-1">down_path</div>
+                
+                    <div class="stop-item txt-12-2">node_b</div>
+                
+                    <div class="stop-item txt-12-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ffaa00">
+                <div class="dot" style="background: #ffaa00"></div>
+                T13
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-13-0">start</div>
+                
+                    <div class="stop-item txt-13-1">down_path</div>
+                
+                    <div class="stop-item txt-13-2">node_b</div>
+                
+                    <div class="stop-item txt-13-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ff00ff">
+                <div class="dot" style="background: #ff00ff"></div>
+                T16
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-16-0">start</div>
+                
+                    <div class="stop-item txt-16-1">a_trap_1</div>
+                
+                    <div class="stop-item txt-16-2">a_trap_2</div>
+                
+                    <div class="stop-item txt-16-3">a_trap_3</div>
+                
+                    <div class="stop-item txt-16-4">a_trap_4</div>
+                
+                    <div class="stop-item txt-16-5">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #bf00ff">
+                <div class="dot" style="background: #bf00ff"></div>
+                T20
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-20-0">start</div>
+                
+                    <div class="stop-item txt-20-1">a_trap_1</div>
+                
+                    <div class="stop-item txt-20-2">a_trap_2</div>
+                
+                    <div class="stop-item txt-20-3">a_trap_3</div>
+                
+                    <div class="stop-item txt-20-4">a_trap_4</div>
+                
+                    <div class="stop-item txt-20-5">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ffcc00">
+                <div class="dot" style="background: #ffcc00"></div>
+                T7
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-7-0">start</div>
+                
+                    <div class="stop-item txt-7-1">node_a</div>
+                
+                    <div class="stop-item txt-7-2">up_path</div>
+                
+                    <div class="stop-item txt-7-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ff00ff">
+                <div class="dot" style="background: #ff00ff"></div>
+                T8
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-8-0">start</div>
+                
+                    <div class="stop-item txt-8-1">node_a</div>
+                
+                    <div class="stop-item txt-8-2">up_path</div>
+                
+                    <div class="stop-item txt-8-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ccff00">
+                <div class="dot" style="background: #ccff00"></div>
+                T11
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-11-0">start</div>
+                
+                    <div class="stop-item txt-11-1">down_path</div>
+                
+                    <div class="stop-item txt-11-2">node_b</div>
+                
+                    <div class="stop-item txt-11-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ffcc00">
+                <div class="dot" style="background: #ffcc00"></div>
+                T15
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-15-0">start</div>
+                
+                    <div class="stop-item txt-15-1">down_path</div>
+                
+                    <div class="stop-item txt-15-2">node_b</div>
+                
+                    <div class="stop-item txt-15-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #bf00ff">
+                <div class="dot" style="background: #bf00ff"></div>
+                T4
+            </div>
+            <div class="badge">start</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-4-0">start</div>
+                
+                    <div class="stop-item txt-4-1">node_a</div>
+                
+                    <div class="stop-item txt-4-2">up_path</div>
+                
+                    <div class="stop-item txt-4-3">end</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">end</div>
+        </div>
+        
+    </div>
+</body>
+</html>

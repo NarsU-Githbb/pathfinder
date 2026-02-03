@@ -6,123 +6,125 @@ import (
 	"pathfinder/config"
 	"pathfinder/network"
 	"pathfinder/simulation"
+	visualization "pathfinder/visuals"
+	"sort"
 	"strings"
 	"time"
 )
 
+// INFO result struct stores algorithm performance
+type Result struct {
+	Name     string
+	Turns    int
+	Duration time.Duration
+	Moves    [][]simulation.Move
+}
+
 func main() {
-	//INFO loading cmd line arguments
+	// INFO load configuration
+	// INFO config load handles info flag natively
 	conf := config.Load()
+	startTime := time.Now()
 
-	if conf.Timer {
-		startTime := time.Now()
-		defer func() {
-			elapsed := time.Since(startTime)
-			fmt.Fprintf(os.Stderr, "Runtime: %s\n", elapsed)
-		}()
-	}
-
-	//INFO loading network map
 	net, err := network.Load(conf.Network)
-	//INFO using os.Stderr
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v/n", err)
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
-	//INFO normalize input
-	start := strings.ToLower(conf.Start)
-	end := strings.ToLower(conf.End)
 
-	//INFO station validity check
-	if !net.HasStation(start) {
-		fmt.Fprintf(os.Stderr, "Error: start station '%s' not found\n", start)
+	startStation := strings.ToLower(conf.Start)
+	endStation := strings.ToLower(conf.End)
+
+	if !net.HasStation(startStation) {
+		fmt.Fprintf(os.Stderr, "Error: start station '%s' not found\n", startStation)
 		os.Exit(1)
 	}
-	if !net.HasStation(end) {
-		fmt.Fprintf(os.Stderr, "Error: end station '%s' not found\n", end)
+	if !net.HasStation(endStation) {
+		fmt.Fprintf(os.Stderr, "Error: end station '%s' not found\n", endStation)
 		os.Exit(1)
 	}
-	if start == end {
+	if startStation == endStation {
 		fmt.Fprintln(os.Stderr, "Error: start and end station are the same")
 		os.Exit(1)
 	}
 
-	//INFO define the competition, A*, AnotherA* and BFS
-	//fmt.Print(conf.Trains)
-	contestance := []network.Pathfinder{
-		//network.BFS{Trains: conf.Trains},
-		//network.AnotherAStar{Trains: conf.Trains},
-		//network.AStar{Trains: conf.Trains, UseHeuristic: true}, //UseHeuristic: True = A*, False = Dijikstra
+	// INFO define competitors
+	contestants := []network.Pathfinder{
+		network.BFS{Trains: conf.Trains},
 		network.DFS{Trains: conf.Trains},
+		// INFO ensure ant colony is active
+		network.AntColony{Trains: conf.Trains, Iterations: 20, AntCount: 10, Decay: 0.1},
 	}
-	var bestMoves [][]simulation.Move
-	//INFO initialize to Max int
-	minTurn := int(^uint(0) >> 1)
-	//DEBUG
 
-	winnerName := ""
-	//fmt.Printf("Winner is: %s\n", winnerName)
+	var results []Result
 
-	//INFO competition loop
-
-	foundAnyPath := false
-
-	for _, algo := range contestance {
-		//INFO check for best path of algorythm
-		paths := algo.FindPaths(net, start, end)
+	// INFO run competition
+	for _, algo := range contestants {
+		// INFO measure individual runtime
+		algoStart := time.Now()
+		paths := algo.FindPaths(net, startStation, endStation)
 
 		if len(paths) == 0 {
 			continue
 		}
-		foundAnyPath = true
 
-		//INFO convert to simulation format
 		simPaths := make([]simulation.Path, len(paths))
 		for i, p := range paths {
 			simPaths[i] = simulation.Path(p)
 		}
 
-		//fmt.Print("running algo: ", algo.Name())
-		//INFO run the simulation in memory to see efficency
-		moves := simulation.Schedule(simPaths, conf.Trains, start, end)
-		turnCount := len(moves)
+		moves := simulation.Schedule(simPaths, conf.Trains, startStation, endStation)
+		algoDuration := time.Since(algoStart)
 
-		//INFO compare to previous best
-		//INFO if lesser turns thats the winner
-		if turnCount > 0 && turnCount < minTurn {
-			minTurn = turnCount
-			bestMoves = moves
-			//DEBUG for bughuntting
-			winnerName = algo.Name()
-			fmt.Printf("Winner is: %s\n", winnerName)
-
-		}
+		results = append(results, Result{
+			Name:     algo.Name(),
+			Turns:    len(moves),
+			Duration: algoDuration,
+			Moves:    moves,
+		})
 	}
-	if !foundAnyPath {
+
+	if len(results) == 0 {
 		fmt.Fprintln(os.Stderr, "Error: no path found between start and end stations")
+		os.Exit(1)
 	}
 
-	//INFO print only winning alogorith moves
-	for _, moves := range bestMoves {
-		line := []string{}
-		for _, m := range moves {
-			line = append(line, fmt.Sprintf("T%d-%s", m.TrainID, m.Station))
-
+	// INFO sort results
+	sort.Slice(results, func(i, j int) bool {
+		if results[i].Turns != results[j].Turns {
+			return results[i].Turns < results[j].Turns
 		}
-		fmt.Println(strings.Join(line, " "))
+		return results[i].Duration < results[j].Duration
+	})
+
+	bestResult := results[0]
+
+	// INFO print output using helper functions
+	if conf.ShowInfo {
+		printInfo(results, bestResult)
+		// INFO print winners with formatting
+		printWinners(results, bestResult, true)
+	} else {
+		// INFO print plain winners for test script
+		printWinners(results, bestResult, false)
 	}
-	//INFO upgomming bonus feature
-	/*
-		fmt.Println("\nGenerating visualization...")
-		err = visualization.GenerateStaticHTML(net, bestMoves, start, "visualize.html")
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: Failed to generate visualization: %v\n", err)
-		} else {
-			fmt.Println("Visualization saved to 'visualize.html'. Open it in your browser!")
-		}*/
 
-	// Added timer for program runtime
+	// INFO pass info flag to decide if colors should be used
+	printMoves(bestResult.Moves, conf.ShowInfo)
 
-	//elapsed := time.Since(startTime)
-	//fmt.Fprintf(os.Stderr, "Runtime: %s\n", elapsed)
+	// INFO generate visualization
+	// INFO use moves from winning algorithm
+	fmt.Println("\nGenerating visualization...")
+	err = visualization.GenerateStaticHTML(net, bestResult.Moves, startStation, "visualize.html")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: Failed to generate visualization: %v\n", err)
+	} else {
+		fmt.Println("Visualization saved to 'visualize.html'. Open it in your browser!")
+	}
+
+	// INFO print runtime to stderr if not in info mode
+	if !conf.ShowInfo {
+		elapsed := time.Since(startTime)
+		fmt.Fprintf(os.Stderr, "Runtime: %s\n", elapsed)
+	}
 }
