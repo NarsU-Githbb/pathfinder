@@ -1,9 +1,9 @@
 #!/bin/bash 
 
 # TEST 1
-echo -e "\e[1;92mRunning test 1: \e[94mLondon Network Map \e[0m\e[3;34m- Route: waterloo -> st_pancras \e[0m\e[1;91m| Trains: 2 \e[0m"
+echo -e "\e[1;92mRunning test 1: \e[94mLondon Network Map \e[0m\e[3;34m- Route: waterloo -> st_pancras \e[0m\e[1;91m| Trains: 100 \e[0m"
 
-lines=$(go run main.go data/waterloo-st_pancras.map waterloo st_pancras 2 \
+lines=$(go run main.go data/waterloo-st_pancras.map waterloo st_pancras 100 \
   | tee /dev/tty \
   | wc -l)
 

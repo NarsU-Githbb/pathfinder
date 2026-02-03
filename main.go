@@ -41,8 +41,8 @@ func main() {
 
 	//INFO define the competition, A*, AnotherA* and BFS
 	contestance := []network.Pathfinder{
-		network.AStar{Trains: conf.Trains},
-		network.BFS{Trains: conf.Trains},
+		//network.AStar{Trains: conf.Trains},
+		//network.BFS{Trains: conf.Trains},
 		network.AnotherAStar{Trains: conf.Trains},
 	}
 	var bestMoves [][]simulation.Move
