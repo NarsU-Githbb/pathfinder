@@ -11,9 +11,16 @@ import (
 )
 
 func main() {
-	startTime := time.Now() //
 	//INFO loading cmd line arguments
 	conf := config.Load()
+
+	if conf.Timer {
+		startTime := time.Now()
+		defer func() {
+			elapsed := time.Since(startTime)
+			fmt.Fprintf(os.Stderr, "Runtime: %s\n", elapsed)
+		}()
+	}
 
 	//INFO loading network map
 	net, err := network.Load(conf.Network)
@@ -115,6 +122,7 @@ func main() {
 		}*/
 
 	// Added timer for program runtime
-	elapsed := time.Since(startTime)
-	fmt.Fprintf(os.Stderr, "Runtime: %s\n", elapsed)
+
+	//elapsed := time.Since(startTime)
+	//fmt.Fprintf(os.Stderr, "Runtime: %s\n", elapsed)
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -11,15 +12,25 @@ type Config struct {
 	Start   string
 	End     string
 	Trains  int
+	Timer   bool
 }
 
 func Load() *Config {
+	if len(os.Args) == 2 && (strings.ToLower(os.Args[1]) == "-help" || strings.ToLower(os.Args[1]) == "-h") {
+		printHelp()
+		os.Exit(0)
+	}
+
 	if len(os.Args) < 5 {
 		fmt.Println("Usage: go run . <network> <start> <end> <trains>")
 		os.Exit(1)
 	}
 
-	if len(os.Args) > 5 {
+	timer := false
+
+	if len(os.Args) == 6 && strings.ToLower(os.Args[5]) == "timer" {
+		timer = true
+	} else if len(os.Args) > 5 {
 		fmt.Println("Error: too many arguments")
 		os.Exit(1)
 	}
@@ -39,5 +50,25 @@ func Load() *Config {
 		Start:   start,
 		End:     end,
 		Trains:  trains,
+		Timer:   timer,
 	}
+}
+
+func printHelp() {
+	usage := `     *****************************   Program Usage   *******************************
+
+Basic usage:
+	go run main.go <path-to-file.map> <startStation> <endStation> <number of trains>
+
+Options:
+	-help	Print this help
+	-timer	add this as last argument to enable timer
+
+Examples:
+	go run main.go -help                            <- Print this help
+	go run main.go "./data/one-six.map" two six 4   <- Run 4 trains from station two -> six on one-six.map
+	./runTests.sh                                   <- Run test script, which runs all required map tests
+	bash runTests.sh                                <- Alternative way of running the script
+	`
+	fmt.Println(usage)
 }
