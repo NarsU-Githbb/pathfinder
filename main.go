@@ -52,7 +52,7 @@ func main() {
 	contestance := []network.Pathfinder{
 		//network.BFS{Trains: conf.Trains},
 		//network.AnotherAStar{Trains: conf.Trains},
-		//network.AStar{Trains: conf.Trains, UseHeuristic: true},
+		//network.AStar{Trains: conf.Trains, UseHeuristic: true}, //UseHeuristic: True = A*, False = Dijikstra
 		network.DFS{Trains: conf.Trains},
 	}
 	var bestMoves [][]simulation.Move
