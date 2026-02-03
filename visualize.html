@@ -1,0 +1,1475 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Pathfinder Live</title>
+    <style>
+        body { 
+            background: #09090b; 
+            margin: 0; 
+            height: 100vh; 
+            display: flex;
+            flex-direction: column; 
+            font-family: 'Segoe UI', monospace;
+            color: #ececec;
+        }
+
+        .map-wrapper {
+            flex: 3; 
+            width: 100%;
+            height: 100%; 
+            overflow: hidden; 
+            background: radial-gradient(circle at center, #18181b 0%, #000 100%);
+            border-bottom: 2px solid #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        /* LEGEND */
+        .legend {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(10, 10, 12, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            pointer-events: none;
+            z-index: 100;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+        }
+        .legend-title { font-weight: bold; margin-bottom: 8px; color: #fff; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+        .legend-item { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; color: #bbb; }
+        .symbol { display: block; width: 16px; flex-shrink: 0; }
+        
+        .sym-line-used { height: 3px; background: #555; }
+        .sym-line-unused { height: 0; border-top: 2px dashed #444; }
+        .sym-dot-used { width: 8px; height: 8px; background: #eee; border-radius: 50%; margin: 0 4px; }
+        .sym-dot-unused { width: 8px; height: 8px; background: #555; border-radius: 50%; margin: 0 4px; }
+        .sym-start { color: #00f2ff; font-weight: bold; }
+        .sym-end { color: #fff; font-weight: bold; }
+
+        svg { width: 100%; height: 100%; display: block; }
+
+        /* TRACKS */
+        path.track {
+            fill: none;
+            stroke-width: 2; 
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            vector-effect: non-scaling-stroke;
+            transition: stroke 0.3s;
+        }
+        path.track.used { stroke: #444; stroke-width: 3; }
+        /* BRIGHTER UNUSED TRACKS */
+        path.track.unused { stroke: #444; stroke-dasharray: 4; stroke-width: 1; }
+
+        /* STATIONS */
+        .station-group { position: relative; z-index: 10; }
+
+        .station {
+            stroke-width: 1;
+            vector-effect: non-scaling-stroke;
+            transition: all 0.2s;
+            cursor: default;
+        }
+
+        /* FIXED SIZES */
+        .station.used.major { fill: #eee; stroke: #fff; r: 18; }
+        .station.used.minor { fill: #555; stroke: none; r: 10; }
+        
+        /* UNUSED STATIONS - SOLID DOTS FOR VISIBILITY */
+        .station.unused { 
+            fill: #555; 
+            stroke: #222; 
+            stroke-width: 1px; 
+            r: 8; 
+        }
+
+        .station:hover { fill: #fff !important; r: 25 !important; }
+        .station:hover + .label { display: block; opacity: 1; }
+
+        /* LABELS */
+        .label {
+            fill: #fff;
+            font-size: 18px; 
+            pointer-events: none;
+            text-anchor: middle;
+            font-weight: 800;
+            text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+        }
+        
+        .label.start { fill: #00f2ff; font-size: 42px; text-transform: uppercase; font-weight: 900; }
+        .label.end { fill: #fff; font-size: 42px; text-transform: uppercase; font-weight: 900; }
+        .label.deadend { fill: #ffcc00; font-size: 20px; }
+
+        .label.top { transform: translateY(-25px); }
+        .label.bottom { transform: translateY(35px); }
+        
+        .label.minor { display: none; }
+        .label.major { display: block; }
+
+        /* TRAINS */
+        .train-wrapper {
+            animation-duration: 8s;
+            animation-timing-function: linear;
+            animation-fill-mode: forwards;
+            animation-iteration-count: infinite;
+        }
+        
+        .train-dot {
+            r: 15; 
+            stroke: #fff;
+            stroke-width: 2;
+            vector-effect: non-scaling-stroke;
+        }
+
+        .train-label {
+            font-size: 28px; 
+            fill: #fff;
+            text-anchor: middle;
+            font-weight: 900;
+            stroke: #000;
+            stroke-width: 4px;
+            paint-order: stroke; 
+            pointer-events: none;
+        }
+
+        /* SCHEDULE PANEL */
+        .schedule-wrapper {
+            flex: 1; 
+            background: #0c0c0e;
+            padding: 15px 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.5);
+        }
+
+        .train-row {
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #222;
+            padding-bottom: 8px;
+            height: 40px; 
+        }
+
+        .train-title {
+            min-width: 60px;
+            font-weight: bold;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+        .route-container {
+            display: flex;
+            align-items: center;
+            flex-grow: 1;
+            overflow: hidden; 
+            padding: 0 10px;
+        }
+
+        .badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: #222;
+            color: #888;
+            white-space: nowrap;
+            text-transform: uppercase;
+        }
+
+        .stop-item {
+            font-size: 12px;
+            white-space: nowrap;
+            border-radius: 4px;
+            border: 1px solid transparent;
+            transition: all 0.2s;
+            overflow: hidden; 
+            background: rgba(255,255,255,0.1); 
+            color: #fff;
+            animation-duration: 8s;
+            animation-timing-function: linear;
+            animation-fill-mode: forwards;
+            animation-iteration-count: infinite;
+        }
+
+        .connector { flex-grow: 1; height: 1px; background: #333; margin: 0 10px; }
+
+        
+            
+            @keyframes anim-t3 { 0.00% { transform: translate(500.00px, 400.00px); } 12.50% { transform: translate(500.00px, 400.00px); } 25.00% { transform: translate(500.00px, 400.00px); } 27.88% { transform: translate(500.00px, 700.00px); } 37.50% { transform: translate(1500.00px, 700.00px); } 46.67% { transform: translate(400.00px, 700.00px); } 50.00% { transform: translate(400.00px, 1100.00px); } 53.85% { transform: translate(0.00px, 1100.00px); } 62.50% { transform: translate(0.00px, 2000.00px); } 73.21% { transform: translate(0.00px, 800.00px); } 75.00% { transform: translate(200.00px, 800.00px); } 79.61% { transform: translate(900.00px, 800.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t3 { 
+                animation-name: anim-t3; 
+                fill: #ccff00; 
+            }
+            
+            
+                @keyframes txt-3-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-0 { animation-name: txt-3-0; }
+            
+                @keyframes txt-3-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-1 { animation-name: txt-3-1; }
+            
+                @keyframes txt-3-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				75.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-2 { animation-name: txt-3-2; }
+            
+                @keyframes txt-3-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				87.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-3 { animation-name: txt-3-3; }
+            
+                @keyframes txt-3-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-4 { animation-name: txt-3-4; }
+            
+                @keyframes txt-3-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				74.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-3-5 { animation-name: txt-3-5; }
+            
+        
+            
+            @keyframes anim-t5 { 0.00% { transform: translate(500.00px, 400.00px); } 6.25% { transform: translate(1100.00px, 400.00px); } 12.50% { transform: translate(1100.00px, 1000.00px); } 18.27% { transform: translate(1100.00px, 1600.00px); } 25.00% { transform: translate(400.00px, 1600.00px); } 36.76% { transform: translate(400.00px, 0.00px); } 37.50% { transform: translate(300.00px, 0.00px); } 43.75% { transform: translate(100.00px, 0.00px); } 50.00% { transform: translate(100.00px, 200.00px); } 53.85% { transform: translate(900.00px, 200.00px); } 62.50% { transform: translate(900.00px, 2000.00px); } 75.00% { transform: translate(900.00px, 2000.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t5 { 
+                animation-name: anim-t5; 
+                fill: #ffaa00; 
+            }
+            
+            
+                @keyframes txt-5-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				25.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-0 { animation-name: txt-5-0; }
+            
+                @keyframes txt-5-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				37.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-1 { animation-name: txt-5-1; }
+            
+                @keyframes txt-5-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				12.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-2 { animation-name: txt-5-2; }
+            
+                @keyframes txt-5-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				24.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-3 { animation-name: txt-5-3; }
+            
+                @keyframes txt-5-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-4 { animation-name: txt-5-4; }
+            
+                @keyframes txt-5-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-5-5 { animation-name: txt-5-5; }
+            
+        
+            
+            @keyframes anim-t6 { 0.00% { transform: translate(500.00px, 400.00px); } 12.50% { transform: translate(500.00px, 400.00px); } 18.75% { transform: translate(1100.00px, 400.00px); } 25.00% { transform: translate(1100.00px, 1000.00px); } 30.77% { transform: translate(1100.00px, 1600.00px); } 37.50% { transform: translate(400.00px, 1600.00px); } 49.26% { transform: translate(400.00px, 0.00px); } 50.00% { transform: translate(300.00px, 0.00px); } 56.25% { transform: translate(100.00px, 0.00px); } 62.50% { transform: translate(100.00px, 200.00px); } 66.35% { transform: translate(900.00px, 200.00px); } 75.00% { transform: translate(900.00px, 2000.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t6 { 
+                animation-name: anim-t6; 
+                fill: #00ff99; 
+            }
+            
+            
+                @keyframes txt-6-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				37.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-0 { animation-name: txt-6-0; }
+            
+                @keyframes txt-6-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-1 { animation-name: txt-6-1; }
+            
+                @keyframes txt-6-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				24.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-2 { animation-name: txt-6-2; }
+            
+                @keyframes txt-6-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				75.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-3 { animation-name: txt-6-3; }
+            
+                @keyframes txt-6-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-4 { animation-name: txt-6-4; }
+            
+                @keyframes txt-6-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-6-5 { animation-name: txt-6-5; }
+            
+        
+            
+            @keyframes anim-t7 { 0.00% { transform: translate(500.00px, 400.00px); } 12.50% { transform: translate(500.00px, 400.00px); } 25.00% { transform: translate(500.00px, 400.00px); } 31.25% { transform: translate(1100.00px, 400.00px); } 37.50% { transform: translate(1100.00px, 1000.00px); } 43.27% { transform: translate(1100.00px, 1600.00px); } 50.00% { transform: translate(400.00px, 1600.00px); } 61.76% { transform: translate(400.00px, 0.00px); } 62.50% { transform: translate(300.00px, 0.00px); } 68.75% { transform: translate(100.00px, 0.00px); } 75.00% { transform: translate(100.00px, 200.00px); } 78.85% { transform: translate(900.00px, 200.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t7 { 
+                animation-name: anim-t7; 
+                fill: #ffcc00; 
+            }
+            
+            
+                @keyframes txt-7-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-0 { animation-name: txt-7-0; }
+            
+                @keyframes txt-7-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-1 { animation-name: txt-7-1; }
+            
+                @keyframes txt-7-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				75.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-2 { animation-name: txt-7-2; }
+            
+                @keyframes txt-7-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				87.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-3 { animation-name: txt-7-3; }
+            
+                @keyframes txt-7-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-4 { animation-name: txt-7-4; }
+            
+                @keyframes txt-7-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				74.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-7-5 { animation-name: txt-7-5; }
+            
+        
+            
+            @keyframes anim-t1 { 0.00% { transform: translate(500.00px, 400.00px); } 2.88% { transform: translate(500.00px, 700.00px); } 12.50% { transform: translate(1500.00px, 700.00px); } 21.67% { transform: translate(400.00px, 700.00px); } 25.00% { transform: translate(400.00px, 1100.00px); } 28.85% { transform: translate(0.00px, 1100.00px); } 37.50% { transform: translate(0.00px, 2000.00px); } 48.21% { transform: translate(0.00px, 800.00px); } 50.00% { transform: translate(200.00px, 800.00px); } 54.61% { transform: translate(900.00px, 800.00px); } 62.50% { transform: translate(900.00px, 2000.00px); } 75.00% { transform: translate(900.00px, 2000.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t1 { 
+                animation-name: anim-t1; 
+                fill: #00f2ff; 
+            }
+            
+            
+                @keyframes txt-1-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				25.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-0 { animation-name: txt-1-0; }
+            
+                @keyframes txt-1-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				37.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-1 { animation-name: txt-1-1; }
+            
+                @keyframes txt-1-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				12.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-2 { animation-name: txt-1-2; }
+            
+                @keyframes txt-1-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				24.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-3 { animation-name: txt-1-3; }
+            
+                @keyframes txt-1-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-4 { animation-name: txt-1-4; }
+            
+                @keyframes txt-1-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-1-5 { animation-name: txt-1-5; }
+            
+        
+            
+            @keyframes anim-t2 { 0.00% { transform: translate(500.00px, 400.00px); } 12.50% { transform: translate(500.00px, 400.00px); } 15.38% { transform: translate(500.00px, 700.00px); } 25.00% { transform: translate(1500.00px, 700.00px); } 34.17% { transform: translate(400.00px, 700.00px); } 37.50% { transform: translate(400.00px, 1100.00px); } 41.35% { transform: translate(0.00px, 1100.00px); } 50.00% { transform: translate(0.00px, 2000.00px); } 60.71% { transform: translate(0.00px, 800.00px); } 62.50% { transform: translate(200.00px, 800.00px); } 67.11% { transform: translate(900.00px, 800.00px); } 75.00% { transform: translate(900.00px, 2000.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t2 { 
+                animation-name: anim-t2; 
+                fill: #ff0055; 
+            }
+            
+            
+                @keyframes txt-2-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				37.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-0 { animation-name: txt-2-0; }
+            
+                @keyframes txt-2-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-1 { animation-name: txt-2-1; }
+            
+                @keyframes txt-2-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				24.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-2 { animation-name: txt-2-2; }
+            
+                @keyframes txt-2-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				75.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-3 { animation-name: txt-2-3; }
+            
+                @keyframes txt-2-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-4 { animation-name: txt-2-4; }
+            
+                @keyframes txt-2-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-2-5 { animation-name: txt-2-5; }
+            
+        
+            
+            @keyframes anim-t4 { 0.00% { transform: translate(500.00px, 400.00px); } 12.50% { transform: translate(500.00px, 400.00px); } 25.00% { transform: translate(500.00px, 400.00px); } 37.50% { transform: translate(500.00px, 400.00px); } 40.38% { transform: translate(500.00px, 700.00px); } 50.00% { transform: translate(1500.00px, 700.00px); } 59.17% { transform: translate(400.00px, 700.00px); } 62.50% { transform: translate(400.00px, 1100.00px); } 66.35% { transform: translate(0.00px, 1100.00px); } 75.00% { transform: translate(0.00px, 2000.00px); } 85.71% { transform: translate(0.00px, 800.00px); } 87.50% { transform: translate(200.00px, 800.00px); } 92.11% { transform: translate(900.00px, 800.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t4 { 
+                animation-name: anim-t4; 
+                fill: #bf00ff; 
+            }
+            
+            
+                @keyframes txt-4-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-0 { animation-name: txt-4-0; }
+            
+                @keyframes txt-4-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				75.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-1 { animation-name: txt-4-1; }
+            
+                @keyframes txt-4-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				87.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-2 { animation-name: txt-4-2; }
+            
+                @keyframes txt-4-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				100.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-3 { animation-name: txt-4-3; }
+            
+                @keyframes txt-4-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				74.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				100.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-4 { animation-name: txt-4-4; }
+            
+                @keyframes txt-4-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				87.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				100.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-4-5 { animation-name: txt-4-5; }
+            
+        
+            
+            @keyframes anim-t8 { 0.00% { transform: translate(500.00px, 400.00px); } 0.78% { transform: translate(600.00px, 400.00px); } 12.50% { transform: translate(600.00px, 1900.00px); } 23.21% { transform: translate(600.00px, 1300.00px); } 25.00% { transform: translate(500.00px, 1300.00px); } 28.85% { transform: translate(900.00px, 1300.00px); } 37.50% { transform: translate(900.00px, 400.00px); } 44.64% { transform: translate(900.00px, 1600.00px); } 50.00% { transform: translate(0.00px, 1600.00px); } 53.85% { transform: translate(0.00px, 2000.00px); } 62.50% { transform: translate(900.00px, 2000.00px); } 75.00% { transform: translate(900.00px, 2000.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t8 { 
+                animation-name: anim-t8; 
+                fill: #ff00ff; 
+            }
+            
+            
+                @keyframes txt-8-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				25.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-0 { animation-name: txt-8-0; }
+            
+                @keyframes txt-8-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				37.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-1 { animation-name: txt-8-1; }
+            
+                @keyframes txt-8-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				12.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				12.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-2 { animation-name: txt-8-2; }
+            
+                @keyframes txt-8-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				24.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-3 { animation-name: txt-8-3; }
+            
+                @keyframes txt-8-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-4 { animation-name: txt-8-4; }
+            
+                @keyframes txt-8-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-8-5 { animation-name: txt-8-5; }
+            
+        
+            
+            @keyframes anim-t9 { 0.00% { transform: translate(500.00px, 400.00px); } 12.50% { transform: translate(500.00px, 400.00px); } 13.28% { transform: translate(600.00px, 400.00px); } 25.00% { transform: translate(600.00px, 1900.00px); } 35.71% { transform: translate(600.00px, 1300.00px); } 37.50% { transform: translate(500.00px, 1300.00px); } 41.35% { transform: translate(900.00px, 1300.00px); } 50.00% { transform: translate(900.00px, 400.00px); } 57.14% { transform: translate(900.00px, 1600.00px); } 62.50% { transform: translate(0.00px, 1600.00px); } 66.35% { transform: translate(0.00px, 2000.00px); } 75.00% { transform: translate(900.00px, 2000.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t9 { 
+                animation-name: anim-t9; 
+                fill: #00f2ff; 
+            }
+            
+            
+                @keyframes txt-9-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				37.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-0 { animation-name: txt-9-0; }
+            
+                @keyframes txt-9-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-1 { animation-name: txt-9-1; }
+            
+                @keyframes txt-9-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				24.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				25.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-2 { animation-name: txt-9-2; }
+            
+                @keyframes txt-9-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				75.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-3 { animation-name: txt-9-3; }
+            
+                @keyframes txt-9-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-4 { animation-name: txt-9-4; }
+            
+                @keyframes txt-9-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-9-5 { animation-name: txt-9-5; }
+            
+        
+            
+            @keyframes anim-t10 { 0.00% { transform: translate(500.00px, 400.00px); } 12.50% { transform: translate(500.00px, 400.00px); } 25.00% { transform: translate(500.00px, 400.00px); } 25.78% { transform: translate(600.00px, 400.00px); } 37.50% { transform: translate(600.00px, 1900.00px); } 48.21% { transform: translate(600.00px, 1300.00px); } 50.00% { transform: translate(500.00px, 1300.00px); } 53.85% { transform: translate(900.00px, 1300.00px); } 62.50% { transform: translate(900.00px, 400.00px); } 69.64% { transform: translate(900.00px, 1600.00px); } 75.00% { transform: translate(0.00px, 1600.00px); } 78.85% { transform: translate(0.00px, 2000.00px); } 87.50% { transform: translate(900.00px, 2000.00px); } 100.00% { transform: translate(900.00px, 2000.00px); } }
+            
+            #t10 { 
+                animation-name: anim-t10; 
+                fill: #ff0055; 
+            }
+            
+            
+                @keyframes txt-10-0 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				50.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-0 { animation-name: txt-10-0; }
+            
+                @keyframes txt-10-1 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				0.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				62.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-1 { animation-name: txt-10-1; }
+            
+                @keyframes txt-10-2 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				37.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				75.10% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-2 { animation-name: txt-10-2; }
+            
+                @keyframes txt-10-3 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				49.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				50.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				87.60% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-3 { animation-name: txt-10-3; }
+            
+                @keyframes txt-10-4 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.40% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				62.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-4 { animation-name: txt-10-4; }
+            
+                @keyframes txt-10-5 { 
+				0% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				74.90% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				75.00% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; } 
+				87.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 1; margin: 0 2px; color: #fff; border-color: currentColor; background: rgba(255,255,255,0.1); font-weight: bold; }
+				112.50% { max-width: 150px; padding: 4px 8px; opacity: 0.4; margin: 0 2px; color: #888; border-color: transparent; }
+				100.00% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+				100% { max-width: 0; padding: 0; opacity: 0; margin: 0; }
+			 }
+                .txt-10-5 { animation-name: txt-10-5; }
+            
+        
+    </style>
+</head>
+<body>
+    <div class="map-wrapper">
+        <div class="legend">
+            <div class="legend-title">Map Legend</div>
+            <div class="legend-item"><span class="symbol sym-line-used"></span> Active Route</div>
+            <div class="legend-item"><span class="symbol sym-line-unused"></span> Unused Track</div>
+            <div class="legend-item"><span class="symbol sym-dot-used"></span> Visited Station</div>
+            <div class="legend-item"><span class="symbol sym-dot-unused"></span> Unused Station</div>
+            <div class="legend-item"><span class="symbol sym-start">S</span> Start Station</div>
+            <div class="legend-item"><span class="symbol sym-end">E</span> End Station</div>
+        </div>
+
+        <svg viewBox="-100.00 -100.00 1700.00 2200.00">
+            <g id="tracks">
+                
+                <path class="track used" d="M 600.00 1900.00 L 600.00 1300.00 L 500.00 1300.00" />
+                
+                <path class="track used" d="M 600.00 1900.00 L 600.00 400.00 L 500.00 400.00" />
+                
+                <path class="track used" d="M 400.00 1100.00 L 0.00 1100.00 L 0.00 2000.00" />
+                
+                <path class="track used" d="M 400.00 1100.00 L 400.00 700.00 L 1500.00 700.00" />
+                
+                <path class="track used" d="M 500.00 400.00 L 500.00 700.00 L 1500.00 700.00" />
+                
+                <path class="track used" d="M 500.00 400.00 L 1100.00 400.00 L 1100.00 1000.00" />
+                
+                <path class="track used" d="M 400.00 1600.00 L 400.00 0.00 L 300.00 0.00" />
+                
+                <path class="track used" d="M 400.00 1600.00 L 1100.00 1600.00 L 1100.00 1000.00" />
+                
+                <path class="track used" d="M 500.00 1300.00 L 900.00 1300.00 L 900.00 400.00" />
+                
+                <path class="track used" d="M 100.00 200.00 L 900.00 200.00 L 900.00 2000.00" />
+                
+                <path class="track used" d="M 100.00 200.00 L 100.00 0.00 L 300.00 0.00" />
+                
+                <path class="track used" d="M 900.00 2000.00 L 900.00 800.00 L 200.00 800.00" />
+                
+                <path class="track used" d="M 900.00 2000.00 L 0.00 2000.00 L 0.00 1600.00" />
+                
+                <path class="track unused" d="M 1100.00 1000.00 L 1100.00 400.00 L 900.00 400.00" />
+                
+                <path class="track used" d="M 900.00 400.00 L 900.00 1600.00 L 0.00 1600.00" />
+                
+                <path class="track unused" d="M 900.00 400.00 L 200.00 400.00 L 200.00 800.00" />
+                
+                <path class="track used" d="M 0.00 2000.00 L 0.00 800.00 L 200.00 800.00" />
+                
+            </g>
+            
+            <g id="stations">
+                
+                <g class="station-group" transform="translate(500, 1300)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">village</text>
+                </g>
+                
+                <g class="station-group" transform="translate(0, 1600)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">treetop</text>
+                </g>
+                
+                <g class="station-group" transform="translate(400, 1100)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">suburbs</text>
+                </g>
+                
+                <g class="station-group" transform="translate(0, 2000)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">clouds</text>
+                </g>
+                
+                <g class="station-group" transform="translate(400, 1600)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">downtown</text>
+                </g>
+                
+                <g class="station-group" transform="translate(100, 200)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">industrial</text>
+                </g>
+                
+                <g class="station-group" transform="translate(900, 400)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">mountain</text>
+                </g>
+                
+                <g class="station-group" transform="translate(1500, 700)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">grasslands</text>
+                </g>
+                
+                <g class="station-group" transform="translate(200, 800)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">wetlands</text>
+                </g>
+                
+                <g class="station-group" transform="translate(1100, 1000)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">farms</text>
+                </g>
+                
+                <g class="station-group" transform="translate(300, 0)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">metropolis</text>
+                </g>
+                
+                <g class="station-group" transform="translate(900, 2000)">
+                    <circle class="station used major" />
+                    <text class="label major top end">desert</text>
+                </g>
+                
+                <g class="station-group" transform="translate(500, 400)">
+                    <circle class="station used major" />
+                    <text class="label major bottom start">jungle</text>
+                </g>
+                
+                <g class="station-group" transform="translate(600, 1900)">
+                    <circle class="station used minor" />
+                    <text class="label minor top normal">green_belt</text>
+                </g>
+                
+            </g>
+
+            <g id="trains">
+                
+                <g id="t3" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T3</text>
+                </g>
+                
+                <g id="t5" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T5</text>
+                </g>
+                
+                <g id="t6" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T6</text>
+                </g>
+                
+                <g id="t7" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T7</text>
+                </g>
+                
+                <g id="t1" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T1</text>
+                </g>
+                
+                <g id="t2" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T2</text>
+                </g>
+                
+                <g id="t4" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T4</text>
+                </g>
+                
+                <g id="t8" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T8</text>
+                </g>
+                
+                <g id="t9" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T9</text>
+                </g>
+                
+                <g id="t10" class="train-wrapper">
+                    <circle class="train-dot" cx="0" cy="0" />
+                    <text class="train-label" x="0" y="-20">T10</text>
+                </g>
+                
+            </g>
+        </svg>
+    </div>
+
+    <div class="schedule-wrapper">
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ccff00">
+                <div class="dot" style="background: #ccff00"></div>
+                T3
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-3-0">jungle</div>
+                
+                    <div class="stop-item txt-3-1">grasslands</div>
+                
+                    <div class="stop-item txt-3-2">suburbs</div>
+                
+                    <div class="stop-item txt-3-3">clouds</div>
+                
+                    <div class="stop-item txt-3-4">wetlands</div>
+                
+                    <div class="stop-item txt-3-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ffaa00">
+                <div class="dot" style="background: #ffaa00"></div>
+                T5
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-5-0">jungle</div>
+                
+                    <div class="stop-item txt-5-1">farms</div>
+                
+                    <div class="stop-item txt-5-2">downtown</div>
+                
+                    <div class="stop-item txt-5-3">metropolis</div>
+                
+                    <div class="stop-item txt-5-4">industrial</div>
+                
+                    <div class="stop-item txt-5-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #00ff99">
+                <div class="dot" style="background: #00ff99"></div>
+                T6
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-6-0">jungle</div>
+                
+                    <div class="stop-item txt-6-1">farms</div>
+                
+                    <div class="stop-item txt-6-2">downtown</div>
+                
+                    <div class="stop-item txt-6-3">metropolis</div>
+                
+                    <div class="stop-item txt-6-4">industrial</div>
+                
+                    <div class="stop-item txt-6-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ffcc00">
+                <div class="dot" style="background: #ffcc00"></div>
+                T7
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-7-0">jungle</div>
+                
+                    <div class="stop-item txt-7-1">farms</div>
+                
+                    <div class="stop-item txt-7-2">downtown</div>
+                
+                    <div class="stop-item txt-7-3">metropolis</div>
+                
+                    <div class="stop-item txt-7-4">industrial</div>
+                
+                    <div class="stop-item txt-7-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #00f2ff">
+                <div class="dot" style="background: #00f2ff"></div>
+                T1
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-1-0">jungle</div>
+                
+                    <div class="stop-item txt-1-1">grasslands</div>
+                
+                    <div class="stop-item txt-1-2">suburbs</div>
+                
+                    <div class="stop-item txt-1-3">clouds</div>
+                
+                    <div class="stop-item txt-1-4">wetlands</div>
+                
+                    <div class="stop-item txt-1-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ff0055">
+                <div class="dot" style="background: #ff0055"></div>
+                T2
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-2-0">jungle</div>
+                
+                    <div class="stop-item txt-2-1">grasslands</div>
+                
+                    <div class="stop-item txt-2-2">suburbs</div>
+                
+                    <div class="stop-item txt-2-3">clouds</div>
+                
+                    <div class="stop-item txt-2-4">wetlands</div>
+                
+                    <div class="stop-item txt-2-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #bf00ff">
+                <div class="dot" style="background: #bf00ff"></div>
+                T4
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-4-0">jungle</div>
+                
+                    <div class="stop-item txt-4-1">grasslands</div>
+                
+                    <div class="stop-item txt-4-2">suburbs</div>
+                
+                    <div class="stop-item txt-4-3">clouds</div>
+                
+                    <div class="stop-item txt-4-4">wetlands</div>
+                
+                    <div class="stop-item txt-4-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ff00ff">
+                <div class="dot" style="background: #ff00ff"></div>
+                T8
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-8-0">jungle</div>
+                
+                    <div class="stop-item txt-8-1">green_belt</div>
+                
+                    <div class="stop-item txt-8-2">village</div>
+                
+                    <div class="stop-item txt-8-3">mountain</div>
+                
+                    <div class="stop-item txt-8-4">treetop</div>
+                
+                    <div class="stop-item txt-8-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #00f2ff">
+                <div class="dot" style="background: #00f2ff"></div>
+                T9
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-9-0">jungle</div>
+                
+                    <div class="stop-item txt-9-1">green_belt</div>
+                
+                    <div class="stop-item txt-9-2">village</div>
+                
+                    <div class="stop-item txt-9-3">mountain</div>
+                
+                    <div class="stop-item txt-9-4">treetop</div>
+                
+                    <div class="stop-item txt-9-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+        <div class="train-row">
+            <div class="train-title" style="color: #ff0055">
+                <div class="dot" style="background: #ff0055"></div>
+                T10
+            </div>
+            <div class="badge">jungle</div>
+            <div class="route-container">
+                <div class="connector"></div> 
+                
+                    <div class="stop-item txt-10-0">jungle</div>
+                
+                    <div class="stop-item txt-10-1">green_belt</div>
+                
+                    <div class="stop-item txt-10-2">village</div>
+                
+                    <div class="stop-item txt-10-3">mountain</div>
+                
+                    <div class="stop-item txt-10-4">treetop</div>
+                
+                    <div class="stop-item txt-10-5">desert</div>
+                
+                <div class="connector"></div> 
+            </div>
+            <div class="badge">desert</div>
+        </div>
+        
+    </div>
+</body>
+</html>
