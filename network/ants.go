@@ -25,8 +25,8 @@ func (ac AntColony) Name() string {
 	return "Ant Colony"
 }
 
-// INFO findpaths runs the colony multiple times epochs to find the best set of disjoint paths
-// INFO it trades a little cpu time to find a more efficient solution fewer turns
+// INFO findpaths runs the colony multiple times to find the best set of disjoint paths
+// INFO trade cpu time for a more efficient solution with fewer turns
 func (ac AntColony) FindPaths(net *Network, start, end string) []Path {
 	rand.Seed(time.Now().UnixNano())
 
@@ -44,8 +44,8 @@ func (ac AntColony) FindPaths(net *Network, start, end string) []Path {
 			continue
 		}
 
-		// INFO evaluate how good is this solution
-		// INFO we measure goodness by the length of the longest path turn count
+		// INFO evaluate solution quality
+		// INFO measure goodness by the length of the longest path
 		maxLen := 0
 		for _, p := range currentSolution {
 			if len(p) > maxLen {
@@ -53,7 +53,7 @@ func (ac AntColony) FindPaths(net *Network, start, end string) []Path {
 			}
 		}
 
-		// INFO keep the best set found so far
+		// INFO keep best set found so far
 		// INFO priority 1 more paths is generally better throughput
 		// INFO priority 2 shorter longest path is better speed
 		if len(currentSolution) > len(bestSolution) {
@@ -70,14 +70,14 @@ func (ac AntColony) FindPaths(net *Network, start, end string) []Path {
 	return bestSolution
 }
 
-// INFO buildsolutionset finds disjoint paths using the find block repeat strategy
+// INFO buildsolutionset finds disjoint paths using find block repeat strategy
 func (ac AntColony) buildSolutionSet(originalNet *Network, start, end string) []Path {
 	var solution []Path
-	// INFO work on a copy so we can destroy connections without breaking the next attempt
+	// INFO work on copy to destroy connections without breaking next attempt
 	workingNet := ac.copyNetwork(originalNet)
 
 	for {
-		// INFO run ants to find one path on the current map
+		// INFO run ants to find one path on current map
 		path := ac.findSinglePath(workingNet, start, end)
 		if len(path) == 0 {
 			break
@@ -85,13 +85,13 @@ func (ac AntColony) buildSolutionSet(originalNet *Network, start, end string) []
 
 		solution = append(solution, path)
 
-		// INFO remove this path from the map so the next ants must find a new route
+		// INFO remove path from map so next ants must find new route
 		ac.blockPath(workingNet, path, start, end)
 	}
 	return solution
 }
 
-// INFO findsinglepath runs the standard aco algorithm to find one optimal path
+// INFO findsinglepath runs standard aco algorithm to find one optimal path
 func (ac AntColony) findSinglePath(net *Network, start, end string) Path {
 	pheromones := make(map[string]float64)
 
@@ -163,8 +163,8 @@ func (ac AntColony) pickNextStation(ant Ant, net *Network, end string, pheromone
 			p := pheromones[ant.Current+"->"+nb]
 
 			// INFO relaxed heuristic
-			// INFO we use power 1.0 for distance instead of 2.0
-			// INFO this encourages ants to explore slightly longer paths which is critical for finding better disjoint combinations
+			// INFO use power 1.0 for distance instead of 2.0
+			// INFO encourage ants to explore slightly longer paths critical for finding better disjoint combinations
 			dist := ac.getDistance(net.Stations[nb], net.Stations[end])
 			d := 1.0 / dist
 
@@ -204,6 +204,7 @@ func (ac AntColony) getDistance(s1, s2 *Station) float64 {
 }
 
 func (ac AntColony) copyNetwork(net *Network) *Network {
+	// INFO create network copy
 	newNet := &Network{
 		Stations: net.Stations,
 		Conns:    make(map[string][]string),
@@ -233,7 +234,7 @@ func (ac AntColony) blockPath(net *Network, path []string, start, end string) {
 	}
 
 	// INFO handle direct connections start neighbor
-	// INFO we must remove the specific link used from start and to end
+	// INFO remove specific link used from start and to end
 	if len(path) >= 2 {
 		firstStep := path[1]
 		lastStep := path[len(path)-2]

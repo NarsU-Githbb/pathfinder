@@ -717,8 +717,6 @@ const htmlTemplate = `
             <div class="legend-title">Map Legend</div>
             <div class="legend-item"><span class="symbol sym-line-used"></span> Active Route</div>
             <div class="legend-item"><span class="symbol sym-line-unused"></span> Unused Track</div>
-            <div class="legend-item"><span class="symbol sym-dot-used"></span> Visited Station</div>
-            <div class="legend-item"><span class="symbol sym-dot-unused"></span> Unused Station</div>
             <div class="legend-item"><span class="symbol sym-start">S</span> Start Station</div>
             <div class="legend-item"><span class="symbol sym-end">E</span> End Station</div>
         </div>
