@@ -18,20 +18,21 @@ func (a AStar) Name() string {
 // Main entry point - finds best paths using simulation
 func (a AStar) FindPaths(net *Network, start, end string) []Path {
 
-	candidates := a.findPathOptions(net, start, end)
+	candidates := a.findAllDisjointPaths(net, start, end)
 
 	sort.Slice(candidates, func(i, j int) bool {
 		return len(candidates[i]) < len(candidates[j])
 	})
 
-	disjointPaths := a.filterDisjoint(candidates, start, end)
+	//disjointPaths := a.filterDisjoint(candidates, start, end)
 
-	if a.Trains <= 0 || len(disjointPaths) == 0 {
-		return disjointPaths
+	//if a.Trains <= 0 || len(disjointPaths) == 0 {
+	if a.Trains <= 0 || len(candidates) == 0 {
+		//return disjointPaths
+		return candidates
 	}
-
 	// Use simulation to find the optimal number of paths
-	return a.bestPathsSimulation(disjointPaths, start, end)
+	return a.bestPathsSimulation(candidates, start, end)
 }
 
 // Simulate to find the best number of paths to use
@@ -70,6 +71,40 @@ func (a AStar) bestPathsSimulation(paths []Path, start, end string) []Path {
 	}
 
 	return paths[:bestK]
+}
+
+// INFO find shortes path and mark nodes as used
+func (a AStar) findAllDisjointPaths(net *Network, start, end string) []Path {
+	var paths []Path
+	//INFO keep track of used stations, not start and end
+	unavaidable := make(map[string]bool)
+	usedEdges := make(map[string]bool)
+
+	for {
+		//INFO fin d shortes path in current graph
+		path := a.findShortestPath(net, start, end, usedEdges, unavaidable)
+		usedEdges[start+"->"+end] = true
+		if path == nil {
+			//INFO not mor paths
+			break
+		}
+		paths = append(paths, path)
+
+		for i := 0; i < len(path)-1; i++ {
+			from := path[i]
+			to := path[i+1]
+			edge := from + "->" + to
+			usedEdges[edge] = true
+		}
+
+		//INFO mark station in thes path as unavaidable
+		for _, station := range path {
+			if station != start && station != end {
+				unavaidable[station] = true
+			}
+		}
+	}
+	return paths
 }
 
 func (a AStar) filterDisjoint(paths []Path, start, end string) []Path {
@@ -262,7 +297,7 @@ func (a AStar) findPathOptions(net *Network, start, end string) []Path {
 }
 
 // Find shortest path using Dijkstra (A* with h=0)
-func (a AStar) findShortestPath(net *Network, start, end string, unavailable map[string]bool, usedEdges map[string]bool) Path {
+func (a AStar) findShortestPath(net *Network, start, end string, usedEdges, unavailable map[string]bool) Path {
 	// Priority queue for exploring stations
 	pq := &PriorityQueue{}
 	heap.Init(pq)
