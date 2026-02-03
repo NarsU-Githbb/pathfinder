@@ -17,9 +17,59 @@ It contains the stations and the connections(tracks) between those stations.
 The program works with massive network maps, identifies infinite loops in them and handles them accordingly. 
 
 ## Usage
+- Basic usage
 ```
 go run . [path to file containing network map] [start station] [end station] [number of trains]
 ```
+_Map files for test cases are under data/ folder (see examples below)_
+
+- Show program usage with help flag
+```
+go run main.go -help
+```
+_The -help flag must be the only given argument if used_
+
+- Enable timer for the program by adding -timer as last argument
+```
+go run . [path to file containing network map] [start station] [end station] [number of trains] *-timer*
+```
+
+## Examples
+- Run 2 trains from waterloo to st_pancras using waterloo-st_pancras.map
+```
+go run main.go data/waterloo-st_pancras.map waterloo st_pancras 2
+```
+```
+T1-victoria T2-euston
+T1-st_pancras T2-st_pancras
+```
+
+- Run 4 trains from bond_square to space_port using bond_square-space_port.map and enabling timer
+```
+go run main.go data/bond_square-space_port.map bond_square space_port 4 -timer
+```
+```
+T1-apple_avenue
+T1-orange_junction T2-apple_avenue
+T1-space_port T2-orange_junction T3-apple_avenue
+T2-space_port T3-orange_junction T4-apple_avenue
+T3-space_port T4-orange_junction
+T4-space_port
+*Runtime: 108.612µs*
+```
+
+- Run all test cases with one command
+```
+./runTests.sh
+```
+```
+Running test 1: London Network Map - Route: waterloo -> st_pancras | Trains: 2 
+. 
+.
+.
+Running test 7: Route: small -> large | Trains: 9
+```
+_Runs all 7 test cases in a row_
 
 ### Stations
 - The stations section starts with the word _stations:_
@@ -69,6 +119,8 @@ bash runTests.sh
 - Invalid station names
 
 ## Extras
+- Help flag
+- A timer which can be enabled with -timer flag
 - Shell script for easy map testing
 - Enhanced error handling
   - More error descriptions in various different error cases
