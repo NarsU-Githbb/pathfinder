@@ -28,7 +28,7 @@ func Load() *Config {
 
 	timer := false
 
-	if len(os.Args) == 6 && strings.ToLower(os.Args[5]) == "timer" {
+	if len(os.Args) == 6 && strings.ToLower(os.Args[5]) == "-timer" {
 		timer = true
 	} else if len(os.Args) > 5 {
 		fmt.Println("Error: too many arguments")
