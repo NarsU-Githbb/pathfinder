@@ -21,6 +21,16 @@ type Result struct {
 }
 
 func main() {
+	// CONFLIKTIVARA
+	// conf := config.Load()
+
+	// if conf.Timer {
+	// 	startTime := time.Now()
+	// 	defer func() {
+	// 		elapsed := time.Since(startTime)
+	// 		fmt.Fprintf(os.Stderr, "Runtime: %s\n", elapsed)
+	// 	}()
+	// }
 	// INFO load configuration
 	// INFO config load handles info flag natively
 	conf := config.Load()

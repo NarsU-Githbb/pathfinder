@@ -25,7 +25,7 @@ _Map files for test cases are under data/ folder (see examples below)_
 
 - Show program usage with help flag
 ```
-go run main.go -help
+go run . -help
 ```
 _The -help flag must be the only given argument if used_
 
@@ -37,16 +37,16 @@ go run . [path to file containing network map] [start station] [end station] [nu
 ## Examples
 - Run 2 trains from waterloo to st_pancras using waterloo-st_pancras.map
 ```
-go run main.go data/waterloo-st_pancras.map waterloo st_pancras 2
+go run . data/waterloo-st_pancras.map waterloo st_pancras 2
 ```
 ```
 T1-victoria T2-euston
 T1-st_pancras T2-st_pancras
 ```
 
-- Run 4 trains from bond_square to space_port using bond_square-space_port.map and enabling timer
+- Run 4 trains from bond_square to space_port using bond_square-space_port.map and enable info mode
 ```
-go run main.go data/bond_square-space_port.map bond_square space_port 4 -timer
+go run . data/bond_square-space_port.map bond_square space_port 4 -info
 ```
 ```
 T1-apple_avenue
@@ -57,6 +57,7 @@ T3-space_port T4-orange_junction
 T4-space_port
 *Runtime: 108.612µs*
 ```
+_Output will be printed with different colors for trains_
 
 - Run all test cases with one command
 ```
@@ -69,7 +70,7 @@ Running test 1: London Network Map - Route: waterloo -> st_pancras | Trains: 2
 .
 Running test 7: Route: small -> large | Trains: 9
 ```
-_Runs all 7 test cases in a row_
+_Runs all 7 test cases in a row and a bonus one_
 
 ### Stations
 - The stations section starts with the word _stations:_
@@ -119,11 +120,14 @@ bash runTests.sh
 - Invalid station names
 
 ## Extras
-- Help flag
-- A timer which can be enabled with -timer flag
+- Visualization
+  - Running the program generates a visualiza.html file which shows visually how the trains run from start to finish
 - Shell script for easy map testing
 - Enhanced error handling
   - More error descriptions in various different error cases
 - Better than minimum expected performance
-- Other bonuses, flags, separate builds (own versions of the algorithm?)
+- Help flag
+- Program runtimer
+- Pretty colors in info mode
+  - Use -info flag as last argument
 
